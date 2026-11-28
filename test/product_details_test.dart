@@ -5,6 +5,7 @@ import 'package:usus/features/cart/data/cart_controller.dart';
 import 'package:usus/features/catalog/data/demo_catalog_repository.dart';
 import 'package:usus/features/rentals/domain/rental_period.dart';
 import 'package:usus/main.dart';
+import 'package:usus/features/cart/presentation/cart_flight_target.dart';
 
 void main() {
   test(
@@ -82,7 +83,17 @@ void main() {
       for (var i = 0; i < entries.length; i++) {
         await tester.enterText(fields.at(i), entries[i]);
       }
-      await tap(find.byType(ElevatedButton));
+      final submit = find.byType(ElevatedButton);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      final flight = find.descendant(
+        of: find.byType(CartFlightTarget),
+        matching: find.byType(FittedBox),
+      );
+      for (var i = 0; i < 30 && flight.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(flight, findsOneWidget);
       await tap(find.byTooltip('Carrito'));
       expect(
         find.text('${RentalPeriod(today, end).label} · 3 días'),

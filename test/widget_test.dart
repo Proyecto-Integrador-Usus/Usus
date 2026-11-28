@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:usus/features/auth/data/auth_repository.dart';
 import 'package:usus/main.dart';
+import 'package:usus/features/cart/presentation/cart_flight_target.dart';
 
 void main() {
   for (final wide in [false, true]) {
@@ -106,9 +107,22 @@ void main() {
         // Con sesión iniciada, el botón de carrito es visible.
         expect(find.byTooltip('Carrito'), findsOneWidget);
 
-        // Agregar primer artículo al carrito.
-        await tap(find.text('Agregar al carrito').first);
-        await tap(find.byTooltip('Carrito'));
+        final add = find.widgetWithText(OutlinedButton, 'Agregar al carrito').first;
+        await tester.ensureVisible(add);
+        final start = tester.getCenter(add);
+        final end = tester.getCenter(find.byTooltip('Carrito'));
+        await tester.tap(add);
+        await tester.pump();
+        final flight = find.descendant(
+          of: find.byType(CartFlightTarget),
+          matching: find.byType(FittedBox),
+        );
+        expect(flight, findsOneWidget);
+        expect((tester.getCenter(flight) - start).distance, lessThan(1));
+        await tester.pump(const Duration(milliseconds: 535));
+        expect((tester.getCenter(flight) - end).distance, lessThan(1));
+        // La acción del aviso también funciona mientras vuela la miniatura.
+        await tap(find.text('Ver carrito'));
 
         expect(find.text('Carrito de rentas'), findsOneWidget);
         expect(find.text('Taladro percutor profesional'), findsOneWidget);
@@ -122,6 +136,20 @@ void main() {
         // Vaciar carrito.
         await tap(find.text('Vaciar'));
         expect(find.text('Tu carrito de rentas está vacío'), findsOneWidget);
+
+        await tap(find.byTooltip('Volver al inicio'));
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: wide, reduceMotion: !wide);
+        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        await tester.pump();
+        await tester.ensureVisible(add);
+        await tester.tap(add);
+        await tester.pump();
+        await tester.tap(add);
+        await tester.pump();
+        expect(flight, findsNothing);
+        expect(find.text('2'), findsOneWidget);
+        expect(find.text('Ver carrito'), findsOneWidget);
       },
     );
   }

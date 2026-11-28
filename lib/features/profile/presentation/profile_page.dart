@@ -30,6 +30,7 @@ class ProfilePage extends StatefulWidget {
   const ProfilePage({
     super.key,
     required this.account,
+    this.cartAction,
     required this.settings,
     required this.rentals,
     required this.products,
@@ -40,6 +41,7 @@ class ProfilePage extends StatefulWidget {
   });
 
   final AccountProfile account;
+  final Widget? cartAction;
   final AppSettings settings;
   final RentalsController rentals;
   final List<RentalProduct> products;
@@ -85,6 +87,8 @@ class _ProfilePageState extends State<ProfilePage> {
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
         actions: [
+          if (_section == _Section.favorites && widget.cartAction != null)
+            widget.cartAction!,
           IconButton(
             tooltip: 'Volver al inicio',
             color: AppColors.mustard,
