@@ -1,6 +1,6 @@
 # Usus
 
-Aplicación Flutter para encontrar y rentar artículos por categoría y ubicación. La entrega actual cubre la portada, el catálogo y el acceso con una cuenta única en modo de demostración; no incluye servicios de servidor ni una base de datos.
+Aplicación Flutter para encontrar y rentar artículos por categoría y ubicación. El cliente Flutter usa datos de demostración. El backend en Python y FastAPI expone `GET /health` y su documentación OpenAPI. Las instrucciones para instalar, ejecutar y probar el servicio están en la [guía del backend](backend/README.md).
 
 ## Lineamientos considerados
 
@@ -9,7 +9,7 @@ Aplicación Flutter para encontrar y rentar artículos por categoría y ubicaci�
 - Cualquier usuario con sesión iniciada ve el carrito y la acción para publicar artículos.
 - La interfaz se adapta a teléfono, tableta y escritorio.
 
-No se encontraron otros lineamientos o documentos de requisitos dentro del repositorio. El resto de las decisiones de estructura en este documento son recomendaciones para evolucionar el proyecto.
+Para el servicio Python, los lineamientos del Proyecto Integrador y la revisión de Usus establecen una estructura por módulos, pruebas con cobertura mínima del 60 % y verificaciones de estilo, seguridad y dependencias. El uso de herramientas de IA se documenta en la [bitácora del proyecto](BITACORA_IA.md).
 
 ## Estructura actual del front
 
