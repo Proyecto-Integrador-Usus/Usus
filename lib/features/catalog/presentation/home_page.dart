@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/account_page.dart';
 import '../../cart/data/cart_controller.dart';
+import '../../cart/presentation/cart_flight_target.dart';
 import '../../cart/presentation/cart_page.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../rentals/data/rentals_controller.dart';
@@ -41,6 +42,8 @@ class _HomePageState extends State<HomePage> {
   bool _loading = true;
   String? _catalogError;
   final _cart = CartController();
+  final _catalogCart = GlobalKey<CartFlightTargetState>();
+  final _profileCart = GlobalKey<CartFlightTargetState>();
   final _accountRentals = <String?, RentalsController>{};
   String? get _accountKey => _account?.email.trim().toLowerCase();
   RentalsController get _rentals =>
@@ -147,7 +150,15 @@ class _HomePageState extends State<HomePage> {
           favorites: _favorites,
           onRemoveFavorite: (product) =>
               setState(() => _favorites.remove(product.id)),
-          onOpenProduct: _openDetails,
+          cartAction: CartFlightTarget(
+            key: _profileCart,
+            child: IconButton(
+              tooltip: 'Carrito',
+              onPressed: _openCart,
+              icon: const Icon(Icons.shopping_bag_outlined),
+            ),
+          ),
+          onOpenProduct: (product) => _openDetails(product, target: _profileCart),
           onSortChanged: (value) {
             widget.settings.setCatalogSort(value);
             setState(() => _sortOverride = null);
@@ -208,19 +219,30 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _openDetails(RentalProduct product) async {
-    final period = await Navigator.of(context).push<RentalPeriod>(
-      MaterialPageRoute(builder: (_) => ProductDetailsPage(
+  Future<void> _openDetails(
+    RentalProduct product, {
+    GlobalKey<CartFlightTargetState>? target,
+  }) async {
+    final addButton = GlobalKey();
+    final route = MaterialPageRoute<RentalPeriod>(
+      builder: (_) => ProductDetailsPage(
         product: product,
+        addButtonKey: addButton,
         signedIn: _account != null,
         signIn: () async {
           await _openAccount(AccountMode.login);
           return mounted && _account != null;
         },
-      )),
+      ),
     );
-    if (mounted && period != null && _account != null) {
-      _addToCart(product, period: period);
+    final period = await Navigator.of(context).push(route);
+    if (!mounted || period == null || _account == null) return;
+    final start = CartFlightTarget.centerOf(addButton.currentContext);
+    _addToCart(product, period: period);
+    // Let the underlying cart icon return to its resting position first.
+    await route.completed;
+    if (mounted) {
+      (target ?? _catalogCart).currentState?.flyFrom(start, product);
     }
   }
 
@@ -279,6 +301,7 @@ class _HomePageState extends State<HomePage> {
                     wide: wide,
                     tablet: tablet,
                     cartCount: _cart.totalUnits,
+                    cartTarget: _catalogCart,
                     rentalsCount: _rentals.orders.length,
                     searchController: _searchController,
                     onSearchChanged: (_) => setState(() {}),
@@ -370,7 +393,13 @@ class _HomePageState extends State<HomePage> {
                                               _favorites.remove(product.id);
                                             }
                                           }),
-                                          onAddToCart: _addToCart,
+                                          onAddToCart: (product, start) {
+                                            _addToCart(product);
+                                            _catalogCart.currentState?.flyFrom(
+                                              start,
+                                              product,
+                                            );
+                                          },
                                           onDetails: _openDetails,
                                         ),
                                       ),
@@ -408,6 +437,7 @@ class _TopBar extends StatelessWidget {
     required this.wide,
     required this.tablet,
     required this.cartCount,
+    required this.cartTarget,
     required this.rentalsCount,
     required this.searchController,
     required this.onSearchChanged,
@@ -423,6 +453,7 @@ class _TopBar extends StatelessWidget {
   final bool wide;
   final bool tablet;
   final int cartCount;
+  final GlobalKey<CartFlightTargetState> cartTarget;
   final int rentalsCount;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
@@ -516,11 +547,14 @@ class _TopBar extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                IconButton(
-                  tooltip: 'Carrito',
-                  visualDensity: wide ? null : VisualDensity.compact,
-                  onPressed: onCartTap,
-                  icon: const Icon(Icons.shopping_bag_outlined),
+                CartFlightTarget(
+                  key: cartTarget,
+                  child: IconButton(
+                    tooltip: 'Carrito',
+                    visualDensity: wide ? null : VisualDensity.compact,
+                    onPressed: onCartTap,
+                    icon: const Icon(Icons.shopping_bag_outlined),
+                  ),
                 ),
                 if (cartCount > 0)
                   Positioned(
@@ -932,7 +966,7 @@ class _CatalogSection extends StatelessWidget {
   final ValueChanged<String> onSortChanged;
   final VoidCallback onClearFilters;
   final ValueChanged<RentalProduct> onFavorite;
-  final ValueChanged<RentalProduct> onAddToCart;
+  final void Function(RentalProduct product, Offset? start) onAddToCart;
   final ValueChanged<RentalProduct> onDetails;
 
   @override
@@ -1015,7 +1049,7 @@ class _CatalogSection extends StatelessWidget {
                   isFavorite: favorites.contains(product.id),
                   signedIn: signedIn,
                   onFavorite: () => onFavorite(product),
-                  onAddToCart: () => onAddToCart(product),
+                  onAddToCart: (start) => onAddToCart(product, start),
                   onDetails: () => onDetails(product),
                 );
               },
@@ -1039,7 +1073,7 @@ class _ProductCard extends StatelessWidget {
   final bool isFavorite;
   final bool signedIn;
   final VoidCallback onFavorite;
-  final VoidCallback onAddToCart;
+  final ValueChanged<Offset?> onAddToCart;
   final VoidCallback onDetails;
 
   @override
@@ -1221,22 +1255,26 @@ class _ProductCard extends StatelessWidget {
                       width: double.infinity,
                       height: 37,
                       child: signedIn
-                          ? OutlinedButton.icon(
-                              onPressed: onAddToCart,
-                              icon: const Icon(
-                                Icons.add_shopping_cart_rounded,
-                                size: 16,
-                              ),
-                              label: const Text('Agregar al carrito'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: context.colors.onSurface,
-                                side: BorderSide(color: context.colors.outlineVariant),
-                                textStyle: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                          ? Builder(
+                              builder: (source) => OutlinedButton.icon(
+                                onPressed: () => onAddToCart(
+                                  CartFlightTarget.centerOf(source),
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(11),
+                                icon: const Icon(
+                                  Icons.add_shopping_cart_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Agregar al carrito'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: context.colors.onSurface,
+                                  side: BorderSide(color: context.colors.outlineVariant),
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
                                 ),
                               ),
                             )

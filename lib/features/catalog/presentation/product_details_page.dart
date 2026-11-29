@@ -9,11 +9,13 @@ class ProductDetailsPage extends StatefulWidget {
   const ProductDetailsPage({
     super.key,
     required this.product,
+    this.addButtonKey,
     required this.signedIn,
     required this.signIn,
   });
 
   final RentalProduct product;
+  final Key? addButtonKey;
   final bool signedIn;
   final Future<bool> Function() signIn;
 
@@ -282,6 +284,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                 ),
                 const SizedBox(height: 16),
                 FilledButton(
+                  key: widget.addButtonKey,
                   onPressed: enabled && period != null ? _continue : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.mustard,
