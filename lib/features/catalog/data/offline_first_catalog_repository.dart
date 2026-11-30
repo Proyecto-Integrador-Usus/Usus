@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../../core/storage/local_catalog_store.dart';
 import '../domain/rental_product.dart';
 import 'catalog_repository.dart';
@@ -20,9 +22,14 @@ class OfflineFirstCatalogRepository implements CatalogRepository {
   Future<List<RentalProduct>> getProducts() async {
     try {
       final remoteProducts = await remote.getProducts();
-      await localStore.saveProducts(remoteProducts);
+      try {
+        await localStore.saveProducts(remoteProducts);
+      } catch (cacheError) {
+        debugPrint('Error guardando caché local: $cacheError');
+      }
       return remoteProducts;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Error cargando catálogo remoto: $error');
       final cached = await localStore.loadProducts();
       if (cached.isNotEmpty) return cached;
       return _fallback.getProducts();
