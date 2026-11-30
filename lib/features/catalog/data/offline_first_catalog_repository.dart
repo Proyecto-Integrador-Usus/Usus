@@ -38,16 +38,16 @@ class OfflineFirstCatalogRepository implements CatalogRepository {
 
   @override
   Future<RentalProduct> addProduct(RentalProduct product) async {
+    final created = await remote.addProduct(product);
     try {
-      final created = await remote.addProduct(product);
       final current = await localStore.loadProducts();
-      await localStore.saveProducts([created, ...current]);
-      return created;
-    } catch (_) {
-      final saved = await _fallback.addProduct(product);
-      final current = await localStore.loadProducts();
-      await localStore.saveProducts([saved, ...current]);
-      return saved;
+      await localStore.saveProducts([
+        created,
+        ...current.where((item) => item.id != created.id),
+      ]);
+    } catch (error) {
+      debugPrint('Error guardando la publicación en caché: $error');
     }
+    return created;
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:usus/features/auth/data/auth_repository.dart';
 import 'package:usus/main.dart';
+import 'package:usus/features/catalog/data/rest_catalog_repository.dart';
 import 'package:usus/features/cart/presentation/cart_flight_target.dart';
 
 void main() {
@@ -164,7 +165,14 @@ void main() {
             : const Size(390, 844);
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        await tester.pumpWidget(UsusApp(auth: DemoAuthRepository()));
+        await tester.pumpWidget(UsusApp(
+          auth: DemoAuthRepository(),
+          catalogRepository: RestCatalogRepository(
+            baseUrl: 'http://localhost/api/v1',
+            getJson: (_) async => [],
+            postJson: (_, body) async => {...body, 'id': '210'},
+          ),
+        ));
         await tester.pumpAndSettle();
 
         Future<void> tap(Finder target) async {
@@ -215,7 +223,7 @@ void main() {
           formFields.at(2),
           'Tablón plegable resistente para eventos y fiestas con mantel.',
         );
-        await tester.enterText(formFields.at(3), '150');
+        await tester.enterText(formFields.at(3), '1200');
         await tester.enterText(formFields.at(4), '300');
 
         await tap(find.text('Zona Norte'));

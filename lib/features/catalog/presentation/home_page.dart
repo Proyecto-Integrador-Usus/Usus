@@ -40,6 +40,7 @@ class _HomePageState extends State<HomePage> {
   String get _sort => _sortOverride ?? widget.settings.catalogSort;
   AccountProfile? _account;
   bool _loading = true;
+  int _catalogLoad = 0;
   String? _catalogError;
   final _cart = CartController();
   final _catalogCart = GlobalKey<CartFlightTargetState>();
@@ -61,25 +62,36 @@ class _HomePageState extends State<HomePage> {
     _loadProducts();
   }
 
-  Future<void> _loadProducts() async {
-    if (!_loading && mounted) {
-      setState(() {
-        _loading = true;
-        _catalogError = null;
-      });
+  Future<void> _loadProducts({RentalProduct? published}) async {
+    final load = ++_catalogLoad;
+    List<RentalProduct> includePublication(List<RentalProduct> products) {
+      if (published == null) return products;
+      return [
+        published,
+        ...products.where((product) => product.id != published.id),
+      ];
     }
+
+    setState(() {
+      _catalogError = null;
+      _loading = published == null;
+      _products = includePublication(_products);
+    });
     try {
       final products = await widget.repository.getProducts();
-      if (mounted) setState(() => _products = products);
+      if (!mounted || load != _catalogLoad) return;
+      setState(() {
+        _products = includePublication(products);
+        _loading = false;
+      });
     } catch (_) {
-      if (mounted) {
-        setState(
-          () => _catalogError =
-              'No fue posible cargar el catálogo. Intenta de nuevo.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted || load != _catalogLoad) return;
+      setState(() {
+        _loading = false;
+        if (published == null) {
+          _catalogError = 'No fue posible cargar el catálogo. Intenta de nuevo.';
+        }
+      });
     }
   }
 
@@ -101,7 +113,7 @@ class _HomePageState extends State<HomePage> {
           _category == RentalCategory.all || product.category == _category;
       final matchesPrice =
           product.pricePerDay >= _priceRange.start &&
-          product.pricePerDay <= _priceRange.end;
+          (_priceRange.end == 1000 || product.pricePerDay <= _priceRange.end);
       final matchesQuery =
           query.isEmpty ||
           product.name.toLowerCase().contains(query) ||
@@ -213,7 +225,7 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (!mounted || created == null) return;
-    await _loadProducts();
+    await _loadProducts(published: created);
     if (mounted) {
       _showMessage('${created.name} publicado en el catálogo');
     }
@@ -858,7 +870,7 @@ class _CategorySidebar extends StatelessWidget {
         activeColor: AppColors.mustard,
         labels: RangeLabels(
           '\$${priceRange.start.round()}',
-          '\$${priceRange.end.round()}',
+          priceRange.end == 1000 ? 'Sin máximo' : '\$${priceRange.end.round()}',
         ),
         onChanged: onPriceChanged,
       ),
@@ -870,7 +882,7 @@ class _CategorySidebar extends StatelessWidget {
             style: TextStyle(color: context.colors.onSurfaceVariant, fontSize: 12),
           ),
           Text(
-            '\$${priceRange.end.round()} MXN',
+            priceRange.end == 1000 ? 'Sin máximo' : '\$${priceRange.end.round()} MXN',
             style: TextStyle(color: context.colors.onSurfaceVariant, fontSize: 12),
           ),
         ],
