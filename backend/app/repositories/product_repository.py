@@ -14,11 +14,15 @@ class ProductRepository:
         category: str | None = None,
         zona: str | None = None,
         search: str | None = None,
-        limit: int = 50,
+        limit: int | None = 50,
+        owner_id: int | None = None,
     ) -> list[ProductOut]:
         clauses = ["1=1"]
         params: list[object] = []
 
+        if owner_id is not None:
+            clauses.append("a.id_propietario = %s")
+            params.append(owner_id)
         if category and category != "all":
             clauses.append("c.slug = %s")
             params.append(category.lower())

@@ -146,6 +146,7 @@ class _HomePageState extends State<HomePage> {
           account: account,
           settings: widget.settings,
           rentals: _rentals,
+          loadMyProducts: () => widget.repository.getMyProducts(account.email),
           products: _products,
           favorites: _favorites,
           onRemoveFavorite: (product) =>
@@ -167,10 +168,12 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (mounted && signOut == true) {
+      final logout = widget.auth.logout();
       setState(() {
         _account = null;
         _cart.clear();
       });
+      await logout;
     }
   }
 

@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -13,6 +14,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import ConflictError
 from app.core.security import AuthenticatedUser, PasswordService, TokenService
 from app.main import app
+from app.repositories.product_repository import ProductRepository
 from app.schemas.models import ProductOut, RentalOut
 
 
@@ -42,8 +44,10 @@ class FakeUserRepo:
 
 class FakeProductRepo:
     def list_products(
-        self, category=None, zona=None, search=None, limit=50
+        self, category=None, zona=None, search=None, limit=50, owner_id=None
     ) -> list[ProductOut]:
+        if owner_id is not None and owner_id != 1:
+            return []
         return [
             ProductOut(
                 id="1",
@@ -179,6 +183,35 @@ async def test_products_and_role_protection(override_deps) -> None:
         )
         assert created.status_code == 201
         assert created.json()["id"] == "99"
+
+
+def test_product_query_filters_owner_before_limit() -> None:
+    db = MagicMock()
+    cursor = db.transaction.return_value.__enter__.return_value
+    ProductRepository(db).list_products(owner_id=23, limit=None)
+    query, params = cursor.execute.call_args.args
+    assert "WHERE 1=1 AND a.id_propietario = %s" in query
+    assert params == (23, None)
+
+
+@pytest.mark.anyio
+async def test_my_products_are_scoped_to_authenticated_owner(override_deps) -> None:
+    tokens = TokenService(override_deps)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        path = "/api/v1/products/mine"
+        assert (await client.get(path)).status_code == 401
+        for owner, expected in [(1, ["1"]), (2, [])]:
+            token = tokens.create_access_token(
+                AuthenticatedUser(owner, f"{owner}@example.org", "arrendador", "Sur")
+            )
+            response = await client.get(
+                path,
+                params={"owner_id": 1},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert response.status_code == 200
+            assert [product["id"] for product in response.json()] == expected
 
 
 @pytest.mark.anyio

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query, status
 
 from app.api.deps import get_product_repo
-from app.core.security import AuthenticatedUser, require_roles
+from app.core.security import AuthenticatedUser, get_current_user, require_roles
 from app.repositories.product_repository import ProductRepository
 from app.schemas.models import ProductCreate, ProductOut, ZonaType
 
@@ -17,6 +17,14 @@ def list_products(
     repo: ProductRepository = Depends(get_product_repo),
 ) -> list[ProductOut]:
     return repo.list_products(category=category, zona=zona, search=search, limit=limit)
+
+
+@router.get("/mine", response_model=list[ProductOut])
+def my_products(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    repo: ProductRepository = Depends(get_product_repo),
+) -> list[ProductOut]:
+    return repo.list_products(owner_id=current_user.user_id, limit=None)
 
 
 @router.post("", response_model=ProductOut, status_code=status.HTTP_201_CREATED)

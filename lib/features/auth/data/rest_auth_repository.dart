@@ -19,6 +19,13 @@ class RestAuthRepository implements AuthRepository {
   String _normalizedBaseUrl() =>
       apiClient.baseUrl.replaceFirst(RegExp(r'/+$'), '');
 
+  @override
+  Future<void> logout() async {
+    apiClient.setAccessToken(null);
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
+  }
+
   Future<void> _persistToken(String token) async {
     apiClient.setAccessToken(token);
     final prefs = _prefs ?? await SharedPreferences.getInstance();
@@ -35,9 +42,10 @@ class RestAuthRepository implements AuthRepository {
       });
       if (response is Map<String, dynamic>) {
         final token = response['access_token'] as String?;
-        if (token != null && token.isNotEmpty) {
-          await _persistToken(token);
+        if (token == null || token.isEmpty) {
+          throw const AuthFailure('La API no devolvió una sesión válida.');
         }
+        await _persistToken(token);
         final zona = response['zona'] as String? ?? 'Centro';
         return AccountProfile(
           email.split('@').first,
@@ -51,6 +59,7 @@ class RestAuthRepository implements AuthRepository {
       if (error.statusCode == 401 || error.statusCode == 400) {
         throw AuthFailure(error.message);
       }
+      await logout();
       return _fallback.login(email, password);
     }
   }
@@ -76,9 +85,10 @@ class RestAuthRepository implements AuthRepository {
       });
       if (response is Map<String, dynamic>) {
         final token = response['access_token'] as String?;
-        if (token != null && token.isNotEmpty) {
-          await _persistToken(token);
+        if (token == null || token.isEmpty) {
+          throw const AuthFailure('La API no devolvió una sesión válida.');
         }
+        await _persistToken(token);
         return profile;
       }
       throw const AuthFailure('Respuesta inesperada al registrar.');
@@ -86,6 +96,7 @@ class RestAuthRepository implements AuthRepository {
       if (error.statusCode == 409 || error.statusCode == 422) {
         throw AuthFailure(error.message);
       }
+      await logout();
       return _fallback.register(profile, password);
     }
   }

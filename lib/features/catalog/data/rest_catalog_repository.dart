@@ -11,7 +11,7 @@ typedef JsonPost = Future<Object?> Function(
   Map<String, dynamic> body,
 );
 
-class RestCatalogRepository implements CatalogRepository {
+class RestCatalogRepository extends CatalogRepository {
   RestCatalogRepository({
     required this.baseUrl,
     required this.getJson,
@@ -23,9 +23,15 @@ class RestCatalogRepository implements CatalogRepository {
   final JsonPost? postJson;
 
   @override
-  Future<List<RentalProduct>> getProducts() async {
+  Future<List<RentalProduct>> getProducts() => _list('products');
+
+  @override
+  Future<List<RentalProduct>> getMyProducts(String accountEmail) =>
+      _list('products/mine');
+
+  Future<List<RentalProduct>> _list(String path) async {
     final normalizedBaseUrl = baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    final response = await getJson(Uri.parse('$normalizedBaseUrl/products'));
+    final response = await getJson(Uri.parse('$normalizedBaseUrl/$path'));
     final decoded = response is String ? jsonDecode(response) : response;
     final items = decoded is List
         ? decoded

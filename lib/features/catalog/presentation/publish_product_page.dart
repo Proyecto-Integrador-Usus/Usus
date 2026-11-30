@@ -217,7 +217,10 @@ class _PublishProductPageState extends State<PublishProductPage> {
     );
 
     try {
-      final created = await widget.repository.addProduct(newProduct);
+      final created = await widget.repository.publishFor(
+        widget.account.email,
+        newProduct,
+      );
       if (mounted) {
         Navigator.of(context).pop(created);
       }
