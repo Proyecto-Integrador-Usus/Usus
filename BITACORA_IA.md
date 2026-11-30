@@ -32,3 +32,14 @@
 | Resultado | Se implementaron `app/core/` (configuración `.env`, excepciones de dominio, seguridad JWT/Argon2), `app/db/`, `app/repositories/`, endpoints `/api/v1/*` compatibles con Flutter (`RestCatalogRepository`), servicio de analítica OLAP y pruebas unitarias/integración. |
 | Verificación local | `ruff check app tests` sin errores; `pytest` con 5 pruebas pasando y 72.37% de cobertura; `bandit -r app` con 0 hallazgos; `pip-audit` sin vulnerabilidades conocidas. |
 | Commit relacionado | Pendiente de registrar en PR de `feature/backend-api-postgres-mongo`. |
+
+## 29 de noviembre de 2026 · Integración Flutter (HTTP, sqflite y recurso nativo)
+
+| Campo | Registro |
+| --- | --- |
+| Integrante | Juan Daniel Arriaga Vera. |
+| Herramienta | Antigravity (Gemini). |
+| Propósito | Conectar Flutter a FastAPI (`http`), implementar persistencia local multiplataforma (`sqflite` en móvil y `SharedPreferences` en Web/Desktop) e integrar cámara/galería (`image_picker`) en `PublishProductPage`. |
+| Resultado | Se crearon `ApiClient`, `LocalCatalogStore`, `OfflineFirstCatalogRepository`, `RestAuthRepository`, permisos en `AndroidManifest.xml` y botones de cámara/galería con manejo de errores en plataformas sin cámara. |
+| Verificación local | Pendiente de correr `flutter pub get`, `flutter analyze` y `flutter test` en entorno con Flutter SDK (Windows). |
+| Commit relacionado | Pendiente de registrar en PR de `feature/flutter-api-localdb-native`. |

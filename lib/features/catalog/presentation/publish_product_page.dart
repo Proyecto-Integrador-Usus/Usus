@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../auth/data/auth_repository.dart';
@@ -117,6 +118,37 @@ class _PublishProductPageState extends State<PublishProductPage> {
       _imageUrls.add(sample);
       _imageError = null;
     });
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1280,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        if (!_imageUrls.contains(picked.path)) {
+          _imageUrls.add(picked.path);
+        }
+        _imageError = null;
+      });
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _imageError =
+            error.message ??
+            'Permiso denegado o recurso de cámara/galería no disponible.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _imageError =
+            'Este dispositivo no permite abrir cámara/galería directamente; usa una URL o foto de ejemplo.';
+      });
+    }
   }
 
   void _setAsCover(int index) {
@@ -240,6 +272,8 @@ class _PublishProductPageState extends State<PublishProductPage> {
             imageError: _imageError,
             onAddUrl: _addImageUrl,
             onAddSample: _addSampleImage,
+            onPickCamera: () => _pickImage(ImageSource.camera),
+            onPickGallery: () => _pickImage(ImageSource.gallery),
             onSetCover: _setAsCover,
             onRemove: _removeImage,
           );
@@ -340,6 +374,8 @@ class _PhotosSection extends StatelessWidget {
     required this.imageError,
     required this.onAddUrl,
     required this.onAddSample,
+    required this.onPickCamera,
+    required this.onPickGallery,
     required this.onSetCover,
     required this.onRemove,
   });
@@ -350,6 +386,8 @@ class _PhotosSection extends StatelessWidget {
   final String? imageError;
   final VoidCallback onAddUrl;
   final VoidCallback onAddSample;
+  final VoidCallback onPickCamera;
+  final VoidCallback onPickGallery;
   final ValueChanged<int> onSetCover;
   final ValueChanged<int> onRemove;
 
@@ -548,16 +586,13 @@ class _PhotosSection extends StatelessWidget {
               ),
               ActionChip(
                 avatar: const Icon(Icons.photo_camera_outlined, size: 16),
-                label: const Text('Cámara / galería (próximamente)'),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'La subida directa desde cámara o galería se habilitará al conectar almacenamiento.',
-                      ),
-                    ),
-                  );
-                },
+                label: const Text('Tomar foto'),
+                onPressed: onPickCamera,
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.photo_library_outlined, size: 16),
+                label: const Text('Galería'),
+                onPressed: onPickGallery,
               ),
             ],
           ),
