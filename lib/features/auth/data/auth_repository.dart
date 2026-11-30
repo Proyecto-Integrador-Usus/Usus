@@ -17,12 +17,16 @@ class AuthFailure implements Exception {
 }
 
 abstract interface class AuthRepository {
+  Future<void> logout();
   Future<AccountProfile> login(String email, String password);
   Future<AccountProfile> register(AccountProfile profile, String password);
 }
 
 // Datos volátiles para la maqueta. Python validará las credenciales.
 class DemoAuthRepository implements AuthRepository {
+  @override
+  Future<void> logout() async {}
+
   final _accounts = <String, ({AccountProfile profile, Digest verifier})>{};
   final _mac = Hmac(
     sha256,

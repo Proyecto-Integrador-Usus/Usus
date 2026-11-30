@@ -3,12 +3,25 @@ import 'package:flutter/material.dart';
 import '../domain/rental_product.dart';
 import 'catalog_repository.dart';
 
-class DemoCatalogRepository implements CatalogRepository {
+class DemoCatalogRepository extends CatalogRepository {
   final List<RentalProduct> _products = List.of(demoProducts);
 
   @override
   Future<List<RentalProduct>> getProducts() async =>
       List.unmodifiable(_products);
+
+  final _byOwner = <String, List<RentalProduct>>{};
+
+  @override
+  Future<List<RentalProduct>> getMyProducts(String accountEmail) async =>
+      List.unmodifiable(_byOwner[accountEmail.trim().toLowerCase()] ?? []);
+
+  @override
+  Future<RentalProduct> publishFor(String accountEmail, RentalProduct product) async {
+    final created = await addProduct(product);
+    (_byOwner[accountEmail.trim().toLowerCase()] ??= []).insert(0, created);
+    return created;
+  }
 
   @override
   Future<RentalProduct> addProduct(RentalProduct product) async {

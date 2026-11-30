@@ -7,7 +7,7 @@ import 'demo_catalog_repository.dart';
 import 'rest_catalog_repository.dart';
 
 /// Combina API REST remota con caché local (`sqflite` en móvil) y respaldo demo.
-class OfflineFirstCatalogRepository implements CatalogRepository {
+class OfflineFirstCatalogRepository extends CatalogRepository {
   OfflineFirstCatalogRepository({
     required this.remote,
     required this.localStore,
@@ -17,6 +17,10 @@ class OfflineFirstCatalogRepository implements CatalogRepository {
   final RestCatalogRepository remote;
   final LocalCatalogStore localStore;
   final CatalogRepository _fallback;
+
+  @override
+  Future<List<RentalProduct>> getMyProducts(String accountEmail) =>
+      remote.getMyProducts(accountEmail);
 
   @override
   Future<List<RentalProduct>> getProducts() async {

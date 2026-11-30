@@ -5,6 +5,8 @@ import 'package:usus/core/settings/app_settings.dart';
 import 'package:usus/features/auth/data/auth_repository.dart';
 import 'package:usus/features/cart/data/cart_controller.dart';
 import 'package:usus/main.dart';
+import 'package:usus/features/catalog/domain/rental_product.dart';
+import 'package:usus/features/catalog/data/demo_catalog_repository.dart';
 
 void main() {
   for (final wide in [false, true]) {
@@ -29,7 +31,32 @@ void main() {
           ),
           'Clave1234',
         );
-        await tester.pumpWidget(UsusApp(auth: auth, preferences: preferences));
+        final catalog = DemoCatalogRepository();
+        await catalog.publishFor(
+          'ana@example.org',
+          RentalProduct.fromJson({
+            ...demoProducts.first.toJson(),
+            'id': 'own',
+            'name': 'Escalera propia',
+            'is_available': false,
+          }),
+        );
+        await catalog.publishFor(
+          'otro@example.org',
+          RentalProduct.fromJson({
+            ...demoProducts.last.toJson(),
+            'id': 'other',
+            'name': 'Escalera ajena',
+            'is_available': false,
+          }),
+        );
+        await tester.pumpWidget(
+          UsusApp(
+            auth: auth,
+            preferences: preferences,
+            catalogRepository: catalog,
+          ),
+        );
         await tester.pumpAndSettle();
 
         Future<void> tap(Finder target) async {
@@ -61,6 +88,11 @@ void main() {
         expect(find.text('Taladro percutor profesional'), findsOneWidget);
         await tap(find.byTooltip('Quitar de favoritos'));
         expect(find.text('Aún no tienes favoritos'), findsOneWidget);
+
+        await section('Mis publicaciones');
+        expect(find.text('Escalera propia'), findsOneWidget);
+        expect(find.textContaining('No disponible'), findsOneWidget);
+        expect(find.text('Escalera ajena'), findsNothing);
 
         await section('Ayuda');
         await tap(

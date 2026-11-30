@@ -12,6 +12,7 @@ import '../../rentals/presentation/shipment_tracking_page.dart';
 enum _Section {
   profile('Mi perfil', Icons.person_outline_rounded),
   favorites('Favoritos', Icons.favorite_border_rounded),
+  listings('Mis publicaciones', Icons.storefront_outlined),
   history('Historial', Icons.history_rounded),
   coupons('Cupones', Icons.confirmation_number_outlined),
   billing('Facturación', Icons.receipt_long_outlined),
@@ -34,6 +35,7 @@ class ProfilePage extends StatefulWidget {
     required this.settings,
     required this.rentals,
     required this.products,
+    required this.loadMyProducts,
     required this.favorites,
     required this.onRemoveFavorite,
     required this.onOpenProduct,
@@ -45,6 +47,7 @@ class ProfilePage extends StatefulWidget {
   final AppSettings settings;
   final RentalsController rentals;
   final List<RentalProduct> products;
+  final Future<List<RentalProduct>> Function() loadMyProducts;
   final Set<String> favorites;
   final ValueChanged<RentalProduct> onRemoveFavorite;
   final ValueChanged<RentalProduct> onOpenProduct;
@@ -57,7 +60,12 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   _Section _section = _Section.profile;
 
-  void _select(_Section section) => setState(() => _section = section);
+  Future<List<RentalProduct>>? _listings;
+
+  void _select(_Section section) => setState(() {
+    _section = section;
+    if (section == _Section.listings) _listings = widget.loadMyProducts();
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -276,6 +284,46 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
           ],
+        );
+      case _Section.listings:
+        return FutureBuilder<List<RentalProduct>>(
+          future: _listings,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return Column(
+                children: [
+                  const Text('No se pudieron cargar tus publicaciones.'),
+                  TextButton(
+                    onPressed: () => _select(_Section.listings),
+                    child: const Text('Reintentar'),
+                  ),
+                ],
+              );
+            }
+            final products = snapshot.requireData;
+            if (products.isEmpty) {
+              return const _Empty(
+                Icons.storefront_outlined,
+                'Aún no tienes publicaciones',
+                'Los artículos que publiques aparecerán aquí.',
+              );
+            }
+            return _Panel(
+              children: [
+                for (final product in products)
+                  ListTile(
+                    leading: Icon(product.category.icon),
+                    title: Text(product.name),
+                    subtitle: Text(
+                      "${pesos(product.pricePerDay)} por día · ${product.isAvailable ? 'Disponible' : 'No disponible'}",
+                    ),
+                  ),
+              ],
+            );
+          },
         );
       case _Section.history:
         if (orders.isEmpty) {
