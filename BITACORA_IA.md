@@ -10,3 +10,14 @@
 | Resultado | Se implementó la estructura FastAPI propuesta en el README. La ruta comprueba que el proceso HTTP responde y puede probarse antes de integrar PostgreSQL o el cliente Flutter. Se añadieron instrucciones de ejecución y los controles de calidad previstos en la revisión del proyecto. |
 | Verificación local | pytest pasó con 100 % de cobertura del paquete inicial. Uvicorn respondió por HTTP con 200 y el JSON esperado, y publicó la ruta en OpenAPI. Ruff y Bandit pasaron. pip-audit no encontró vulnerabilidades conocidas en las dependencias instaladas. |
 | Commit relacionado | `20f527f` · Crea la base del backend de Usus con FastAPI. |
+
+## 29 de noviembre de 2026 · Base de datos PostgreSQL, Docker y clúster distribuido
+
+| Campo | Registro |
+| --- | --- |
+| Integrante | Juan Daniel Arriaga Vera. |
+| Herramienta | Antigravity (Gemini). |
+| Propósito | Diseñar e implementar el esquema relacional en `database/01_schema.sql`, la configuración Docker de desarrollo (PostgreSQL 16 + MongoDB 8), el clúster distribuido Patroni + etcd (3 nodos, esquema 2 + 1) y el script `seed_100k.py` con `pandas`. |
+| Resultado | Se implementaron tablas particionadas por zona (`Norte`, `Centro`, `Sur`), fragmentación vertical de `usuario`, vista enmascarada, `directorio_fragmentos`, 6 funciones SQL, 7 triggers, roles de mínimo privilegio y generación/carga de 110,000 registros sintéticos. |
+| Verificación local | Contenedores `usus-postgres-dev` y `usus-mongo-dev` levantados en estado `healthy`; carga exitosa de 5,003 usuarios, 10,005 artículos, 45,001 rentas, 35,001 pagos, 15,001 reseñas y 45,001 registros en `auditoria_renta`; respaldo `pg_dump` de 1.6 MB generado correctamente. |
+| Commit relacionado | Pendiente de registrar en PR de `feature/database-docker-schema`. |

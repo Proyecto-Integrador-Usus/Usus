@@ -1,0 +1,41 @@
+# =============================================================================
+# USUS - Despliegue Distribuido (2+1) - PC OMAR (WireGuard IP: 10.10.0.2)
+# Corre: etcd3 y N3 (Sur)
+# =============================================================================
+
+services:
+  etcd3:
+    image: quay.io/coreos/etcd:v3.5.14
+    container_name: usus-etcd3
+    network_mode: host
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd3
+      - --initial-advertise-peer-urls=http://10.10.0.2:2380
+      - --listen-peer-urls=http://10.10.0.2:2380
+      - --listen-client-urls=http://10.10.0.2:2379,http://127.0.0.1:2379
+      - --advertise-client-urls=http://10.10.0.2:2379
+      - --initial-cluster=etcd1=http://10.10.0.1:2380,etcd2=http://10.10.0.1:2382,etcd3=http://10.10.0.2:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=usus-wg-cluster
+
+  pg-n3-sur:
+    build: .
+    container_name: usus-pg-n3-sur
+    depends_on: [etcd3]
+    environment:
+      PATRONI_SCOPE: usus-cluster
+      PATRONI_NAME: n3-sur
+      PATRONI_CONNECT_ADDRESS: 10.10.0.2
+      PATRONI_ETCD3_HOSTS: 10.10.0.1:2379,10.10.0.1:2381,10.10.0.2:2379
+      PATRONI_SUPERUSER_PASSWORD: ${PATRONI_SUPERUSER_PASSWORD:-pg_secret_usus}
+      PATRONI_REPLICATION_PASSWORD: ${PATRONI_REPLICATION_PASSWORD:-rep_secret_usus}
+    ports:
+      - "10.10.0.2:5432:5432"
+      - "10.10.0.2:8008:8008"
+    volumes:
+      - pg_n3_wg_data:/var/lib/postgresql/patroni
+      - ./certs:/etc/patroni/certs:ro
+
+volumes:
+  pg_n3_wg_data:
