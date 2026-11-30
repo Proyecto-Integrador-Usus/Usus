@@ -1,6 +1,7 @@
 from app.core.exceptions import NotFoundError
 from app.db.postgres import PostgresDatabase
 from app.schemas.models import ProductCreate, ProductOut
+from app.services.product_images import store_photo
 
 
 class ProductRepository:
@@ -84,6 +85,17 @@ class ProductRepository:
             for row in rows
         ]
 
+    def get_photo(self, digest: str) -> bytes:
+        with self._db.transaction() as cur:
+            cur.execute(
+                "SELECT contenido FROM articulo_imagen WHERE hash_sha256 = %s",
+                (digest,),
+            )
+            row = cur.fetchone()
+        if row is None:
+            raise NotFoundError("Foto no encontrada")
+        return bytes(row["contenido"])
+
     def create_product(self, owner_id: int, data: ProductCreate) -> ProductOut:
         with self._db.transaction() as cur:
             cur.execute(
@@ -93,6 +105,15 @@ class ProductRepository:
             cat = cur.fetchone()
             if cat is None:
                 raise NotFoundError(f"Categoría no válida: {data.category}")
+
+            sources = data.image_urls or ([data.image_url] if data.image_url else [])
+            gallery = [store_photo(cur, source) for source in sources]
+            if data.image_url and data.image_url not in sources:
+                cover = store_photo(cur, data.image_url)
+            elif data.image_url:
+                cover = gallery[sources.index(data.image_url)]
+            else:
+                cover = gallery[0] if gallery else ""
 
             cur.execute(
                 """
@@ -116,8 +137,8 @@ class ProductRepository:
                     data.condition,
                     data.is_available,
                     data.is_popular,
-                    data.image_url,
-                    data.image_urls,
+                    cover,
+                    gallery,
                 ),
             )
             new_id = cur.fetchone()["id_articulo"]
@@ -130,8 +151,8 @@ class ProductRepository:
             location=data.location,
             zona=data.zona,
             rating=0.0,
-            image_url=data.image_url,
-            image_urls=data.image_urls,
+            image_url=cover,
+            image_urls=gallery,
             is_popular=data.is_popular,
             description=data.description,
             deposit=data.deposit,

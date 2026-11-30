@@ -59,7 +59,7 @@ class ProductCreate(BaseModel):
     is_available: bool = True
     is_popular: bool = False
     image_url: str = ""
-    image_urls: list[str] = Field(default_factory=list)
+    image_urls: list[str] = Field(default_factory=list, max_length=6)
 
 
 class RentalCreate(BaseModel):

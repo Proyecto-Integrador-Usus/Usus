@@ -15,6 +15,7 @@ import '../data/catalog_repository.dart';
 import '../domain/rental_product.dart';
 import 'product_details_page.dart';
 import 'publish_product_page.dart';
+import 'product_photo.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({
@@ -1119,20 +1120,12 @@ class _ProductCard extends StatelessWidget {
                 SizedBox(
                   height: 178,
                   width: double.infinity,
-                  child: Image.network(
+                  child: ProductPhoto(
                     product.imageUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => _ProductPlaceholder(
+                    placeholder: _ProductPlaceholder(
                       icon: product.imageIcon,
                       category: product.category,
                     ),
-                    loadingBuilder: (context, child, progress) =>
-                        progress == null
-                        ? child
-                        : _ProductPlaceholder(
-                            icon: product.imageIcon,
-                            category: product.category,
-                          ),
                   ),
                 ),
                 if (product.isPopular)

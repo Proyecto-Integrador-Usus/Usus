@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/data/auth_repository.dart';
 import '../data/catalog_repository.dart';
 import '../domain/rental_product.dart';
+import 'product_photo.dart';
 
 class PublishProductPage extends StatefulWidget {
   const PublishProductPage({
@@ -100,24 +102,26 @@ class _PublishProductPageState extends State<PublishProductPage> {
       });
       return;
     }
-    if (_imageUrls.contains(raw)) {
-      setState(() => _imageError = 'Esa imagen ya está agregada.');
-      return;
+    if (_addPhoto(raw)) _imageUrlInput.clear();
+  }
+
+  bool _addPhoto(String source) {
+    if (_imageUrls.contains(source) || _imageUrls.length >= 6) {
+      setState(() => _imageError = _imageUrls.contains(source)
+          ? 'Esa imagen ya está agregada.'
+          : 'Puedes agregar hasta seis fotos.');
+      return false;
     }
     setState(() {
-      _imageUrls.add(raw);
-      _imageUrlInput.clear();
+      _imageUrls.add(source);
       _imageError = null;
     });
+    return true;
   }
 
   void _addSampleImage() {
     final sample = _sampleByCategory[_category];
-    if (sample == null || _imageUrls.contains(sample)) return;
-    setState(() {
-      _imageUrls.add(sample);
-      _imageError = null;
-    });
+    if (sample != null) _addPhoto(sample);
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -126,15 +130,14 @@ class _PublishProductPageState extends State<PublishProductPage> {
       final picked = await picker.pickImage(
         source: source,
         maxWidth: 1280,
+        maxHeight: 1280,
         imageQuality: 85,
       );
       if (picked == null || !mounted) return;
-      setState(() {
-        if (!_imageUrls.contains(picked.path)) {
-          _imageUrls.add(picked.path);
-        }
-        _imageError = null;
-      });
+      final photo = await readPickedPhoto(picked);
+      if (mounted) _addPhoto(photo);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _imageError = error.message);
     } on PlatformException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -224,11 +227,12 @@ class _PublishProductPageState extends State<PublishProductPage> {
       if (mounted) {
         Navigator.of(context).pop(created);
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
-          _submitError =
-              'No se pudo publicar el artículo. Intenta de nuevo.';
+          _submitError = error is ApiException
+              ? error.message
+              : 'No se pudo publicar el artículo. Intenta de nuevo.';
         });
       }
     } finally {
@@ -412,7 +416,7 @@ class _PhotosSection extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Agrega imágenes reales del estado del artículo. La primera será la portada.',
+            'Agrega hasta seis fotos JPEG, PNG o WebP de hasta 3 MiB cada una. La primera será la portada.',
             style: TextStyle(fontSize: 12, color: context.colors.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
@@ -458,21 +462,10 @@ class _PhotosSection extends StatelessWidget {
                         child: SizedBox(
                           width: 126,
                           height: 126,
-                          child: url.startsWith('assets/')
-                              ? Image.asset(url, fit: BoxFit.cover)
-                              : Image.network(
-                                  url,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => Container(
-                                    color: context.colors.surfaceContainerLow,
-                                    alignment: Alignment.center,
-                                    child: Icon(
-                                      category.icon,
-                                      color: context.colors.secondary,
-                                      size: 34,
-                                    ),
-                                  ),
-                                ),
+                          child: ProductPhoto(
+                            url,
+                            placeholder: Center(child: Icon(category.icon)),
+                          ),
                         ),
                       ),
                       if (isCover)
@@ -646,29 +639,10 @@ class _ListingPreviewCard extends StatelessWidget {
             child: SizedBox(
               height: 140,
               width: double.infinity,
-              child: coverUrl.isNotEmpty
-                  ? Image.network(
-                      coverUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
-                        color: context.colors.surfaceContainerLow,
-                        alignment: Alignment.center,
-                        child: Icon(
-                          category.icon,
-                          size: 46,
-                          color: context.colors.secondary,
-                        ),
-                      ),
-                    )
-                  : Container(
-                      color: context.colors.surfaceContainerLow,
-                      alignment: Alignment.center,
-                      child: Icon(
-                        category.icon,
-                        size: 46,
-                        color: context.colors.secondary,
-                      ),
-                    ),
+              child: ProductPhoto(
+                coverUrl,
+                placeholder: Center(child: Icon(category.icon, size: 46)),
+              ),
             ),
           ),
           const SizedBox(height: 10),

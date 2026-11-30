@@ -7,6 +7,7 @@ import '../../rentals/data/rentals_controller.dart';
 import '../../rentals/presentation/checkout_page.dart';
 import '../data/cart_controller.dart';
 import '../domain/cart_item.dart';
+import '../../catalog/presentation/product_photo.dart';
 
 class CartPage extends StatelessWidget {
   const CartPage({
@@ -270,12 +271,9 @@ class _CartItemCard extends StatelessWidget {
             child: SizedBox(
               width: compact ? 76 : 96,
               height: compact ? 76 : 96,
-              child: Image.network(
+              child: ProductPhoto(
                 product.imageUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _ThumbPlaceholder(item: item),
-                loadingBuilder: (context, child, progress) =>
-                    progress == null ? child : _ThumbPlaceholder(item: item),
+                placeholder: _ThumbPlaceholder(item: item),
               ),
             ),
           );

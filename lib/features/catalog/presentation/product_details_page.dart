@@ -4,6 +4,7 @@ import '../../../core/format/money.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../rentals/domain/rental_period.dart';
 import '../domain/rental_product.dart';
+import 'product_photo.dart';
 
 class ProductDetailsPage extends StatefulWidget {
   const ProductDetailsPage({
@@ -118,11 +119,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                 aspectRatio: 1.65,
                 child: photos.isEmpty
                     ? _photoFallback()
-                    : Image.network(
+                    : ProductPhoto(
                         photos[_photo],
-                        fit: BoxFit.cover,
                         semanticLabel: 'Foto ${_photo + 1} de ${product.name}',
-                        errorBuilder: (_, _, _) => _photoFallback(),
+                        placeholder: _photoFallback(),
                       ),
               ),
             ),

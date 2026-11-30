@@ -93,6 +93,11 @@ JOIN rol r ON r.id_rol = pub.id_rol;
 -- -----------------------------------------------------------------------------
 -- 4. FRAGMENTACIÓN HORIZONTAL PRIMARIA POR ZONA (Norte, Centro, Sur)
 -- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS articulo_imagen (
+    hash_sha256 CHAR(64) PRIMARY KEY,
+    contenido BYTEA NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS articulo (
     id_articulo    BIGSERIAL,
     id_propietario BIGINT NOT NULL REFERENCES usuario_publico(id_usuario),
