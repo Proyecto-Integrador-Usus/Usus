@@ -1,0 +1,136 @@
+from app.core.exceptions import NotFoundError
+from app.db.postgres import PostgresDatabase
+from app.schemas.models import ProductCreate, ProductOut
+
+
+class ProductRepository:
+    """Repositorio de artículos compatible con RestCatalogRepository de Flutter."""
+
+    def __init__(self, db: PostgresDatabase) -> None:
+        self._db = db
+
+    def list_products(
+        self,
+        category: str | None = None,
+        zona: str | None = None,
+        search: str | None = None,
+        limit: int = 50,
+    ) -> list[ProductOut]:
+        clauses = ["1=1"]
+        params: list[object] = []
+
+        if category and category != "all":
+            clauses.append("c.slug = %s")
+            params.append(category.lower())
+        if zona:
+            clauses.append("a.zona = %s")
+            params.append(zona)
+        if search:
+            clauses.append("(a.nombre ILIKE %s OR a.descripcion ILIKE %s)")
+            pattern = f"%{search}%"
+            params.extend([pattern, pattern])
+
+        params.append(limit)
+        where_sql = " AND ".join(clauses)
+
+        query = f"""
+            SELECT
+                a.id_articulo,
+                a.nombre,
+                c.slug AS category,
+                a.precio_dia,
+                a.ubicacion,
+                a.zona,
+                fn_promedio_calificacion(a.id_articulo) AS rating,
+                a.image_url,
+                a.image_urls,
+                a.es_popular,
+                a.descripcion,
+                a.deposito,
+                a.estado,
+                a.disponible
+            FROM articulo a
+            JOIN categoria c ON c.id_categoria = a.id_categoria
+            WHERE {where_sql}
+            ORDER BY a.es_popular DESC, a.id_articulo DESC
+            LIMIT %s
+        """  # nosec B608 - clauses son estáticos y los valores van parametrizados con %s
+
+        with self._db.transaction() as cur:
+            cur.execute(query, tuple(params))
+            rows = cur.fetchall()
+
+        return [
+            ProductOut(
+                id=str(row["id_articulo"]),
+                name=row["nombre"],
+                category=row["category"],
+                price_per_day=float(row["precio_dia"]),
+                location=row["ubicacion"],
+                zona=row["zona"],
+                rating=float(row["rating"] or 0.0),
+                image_url=row["image_url"] or "",
+                image_urls=list(row["image_urls"] or []),
+                is_popular=bool(row["es_popular"]),
+                description=row["descripcion"] or "",
+                deposit=float(row["deposito"] or 0.0),
+                condition=row["estado"],
+                is_available=bool(row["disponible"]),
+            )
+            for row in rows
+        ]
+
+    def create_product(self, owner_id: int, data: ProductCreate) -> ProductOut:
+        with self._db.transaction() as cur:
+            cur.execute(
+                "SELECT id_categoria, slug FROM categoria WHERE slug = %s",
+                (data.category.lower(),),
+            )
+            cat = cur.fetchone()
+            if cat is None:
+                raise NotFoundError(f"Categoría no válida: {data.category}")
+
+            cur.execute(
+                """
+                INSERT INTO articulo (
+                    id_propietario, id_categoria, zona, ubicacion, nombre,
+                    descripcion, precio_dia, deposito, estado, disponible,
+                    es_popular, image_url, image_urls
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id_articulo
+                """,
+                (
+                    owner_id,
+                    cat["id_categoria"],
+                    data.zona,
+                    data.location,
+                    data.name,
+                    data.description,
+                    data.price_per_day,
+                    data.deposit,
+                    data.condition,
+                    data.is_available,
+                    data.is_popular,
+                    data.image_url,
+                    data.image_urls,
+                ),
+            )
+            new_id = cur.fetchone()["id_articulo"]
+
+        return ProductOut(
+            id=str(new_id),
+            name=data.name,
+            category=cat["slug"],
+            price_per_day=data.price_per_day,
+            location=data.location,
+            zona=data.zona,
+            rating=0.0,
+            image_url=data.image_url,
+            image_urls=data.image_urls,
+            is_popular=data.is_popular,
+            description=data.description,
+            deposit=data.deposit,
+            condition=data.condition,
+            is_available=data.is_available,
+        )
