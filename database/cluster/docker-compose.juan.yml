@@ -1,0 +1,77 @@
+# =============================================================================
+# USUS - Despliegue Distribuido (2+1) - PC JUAN (WireGuard IP: 10.10.0.1)
+# Corre: etcd1, etcd2, N2 (Centro) y N1 (Norte)
+# =============================================================================
+
+services:
+  etcd1:
+    image: quay.io/coreos/etcd:v3.5.14
+    container_name: usus-etcd1
+    network_mode: host
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd1
+      - --initial-advertise-peer-urls=http://10.10.0.1:2380
+      - --listen-peer-urls=http://10.10.0.1:2380
+      - --listen-client-urls=http://10.10.0.1:2379,http://127.0.0.1:2379
+      - --advertise-client-urls=http://10.10.0.1:2379
+      - --initial-cluster=etcd1=http://10.10.0.1:2380,etcd2=http://10.10.0.1:2382,etcd3=http://10.10.0.2:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=usus-wg-cluster
+
+  etcd2:
+    image: quay.io/coreos/etcd:v3.5.14
+    container_name: usus-etcd2
+    network_mode: host
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd2
+      - --initial-advertise-peer-urls=http://10.10.0.1:2382
+      - --listen-peer-urls=http://10.10.0.1:2382
+      - --listen-client-urls=http://10.10.0.1:2381
+      - --advertise-client-urls=http://10.10.0.1:2381
+      - --initial-cluster=etcd1=http://10.10.0.1:2380,etcd2=http://10.10.0.1:2382,etcd3=http://10.10.0.2:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=usus-wg-cluster
+
+  pg-n2-centro:
+    build: .
+    container_name: usus-pg-n2-centro
+    depends_on: [etcd1, etcd2]
+    environment:
+      PATRONI_SCOPE: usus-cluster
+      PATRONI_NAME: n2-centro
+      PATRONI_CONNECT_ADDRESS: 10.10.0.1
+      PATRONI_ETCD3_HOSTS: 10.10.0.1:2379,10.10.0.1:2381,10.10.0.2:2379
+      PATRONI_SUPERUSER_PASSWORD: ${PATRONI_SUPERUSER_PASSWORD:-pg_secret_usus}
+      PATRONI_REPLICATION_PASSWORD: ${PATRONI_REPLICATION_PASSWORD:-rep_secret_usus}
+    ports:
+      - "10.10.0.1:5432:5432"
+      - "10.10.0.1:8008:8008"
+    volumes:
+      - pg_n2_wg_data:/var/lib/postgresql/patroni
+      - ./certs:/etc/patroni/certs:ro
+
+  pg-n1-norte:
+    build: .
+    container_name: usus-pg-n1-norte
+    depends_on: [etcd1, etcd2]
+    environment:
+      PATRONI_SCOPE: usus-cluster
+      PATRONI_NAME: n1-norte
+      PATRONI_CONNECT_ADDRESS: 10.10.0.1
+      PATRONI_PG_PORT: 5433
+      PATRONI_API_PORT: 8009
+      PATRONI_ETCD3_HOSTS: 10.10.0.1:2379,10.10.0.1:2381,10.10.0.2:2379
+      PATRONI_SUPERUSER_PASSWORD: ${PATRONI_SUPERUSER_PASSWORD:-pg_secret_usus}
+      PATRONI_REPLICATION_PASSWORD: ${PATRONI_REPLICATION_PASSWORD:-rep_secret_usus}
+    ports:
+      - "10.10.0.1:5433:5433"
+      - "10.10.0.1:8009:8009"
+    volumes:
+      - pg_n1_wg_data:/var/lib/postgresql/patroni
+      - ./certs:/etc/patroni/certs:ro
+
+volumes:
+  pg_n2_wg_data:
+  pg_n1_wg_data:

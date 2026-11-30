@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Database secrets, generated data, backups and TLS private keys
+.env
+database/.env
+database/data/
+database/backups/
+database/cluster/certs/*.key
+database/cluster/certs/*.crt
+database/scripts/.venv/

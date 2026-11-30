@@ -1,0 +1,125 @@
+# =============================================================================
+# USUS - Clúster Patroni + etcd (3 nodos) para pruebas en UNA sola máquina
+# Levantar: docker compose -f docker-compose.cluster-local.yml up -d --build
+# Cargar esquema en el primario:
+#   docker exec -i usus-pg-n2-centro psql -U postgres -c "CREATE DATABASE usus_db;"
+#   docker exec -i usus-pg-n2-centro psql -U postgres -d usus_db < ../01_schema.sql
+# =============================================================================
+
+services:
+  etcd1:
+    image: quay.io/coreos/etcd:v3.5.14
+    container_name: usus-etcd1
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd1
+      - --initial-advertise-peer-urls=http://etcd1:2380
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd1:2379
+      - --initial-cluster=etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=usus-etcd-token
+    networks:
+      - usus_cluster_net
+
+  etcd2:
+    image: quay.io/coreos/etcd:v3.5.14
+    container_name: usus-etcd2
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd2
+      - --initial-advertise-peer-urls=http://etcd2:2380
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd2:2379
+      - --initial-cluster=etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=usus-etcd-token
+    networks:
+      - usus_cluster_net
+
+  etcd3:
+    image: quay.io/coreos/etcd:v3.5.14
+    container_name: usus-etcd3
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd3
+      - --initial-advertise-peer-urls=http://etcd3:2380
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd3:2379
+      - --initial-cluster=etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=usus-etcd-token
+    networks:
+      - usus_cluster_net
+
+  pg-n2-centro:
+    build: .
+    container_name: usus-pg-n2-centro
+    depends_on: [etcd1, etcd2, etcd3]
+    environment:
+      PATRONI_SCOPE: usus-cluster
+      PATRONI_NAME: n2-centro
+      PATRONI_CONNECT_ADDRESS: pg-n2-centro
+      PATRONI_ETCD3_HOSTS: etcd1:2379,etcd2:2379,etcd3:2379
+      PATRONI_SUPERUSER_PASSWORD: ${PATRONI_SUPERUSER_PASSWORD:-pg_secret_usus}
+      PATRONI_REPLICATION_PASSWORD: ${PATRONI_REPLICATION_PASSWORD:-rep_secret_usus}
+    ports:
+      - "5432:5432"
+      - "8008:8008"
+    volumes:
+      - pg_n2_data:/var/lib/postgresql/patroni
+      - ./certs:/etc/patroni/certs:ro
+    networks:
+      - usus_cluster_net
+
+  pg-n1-norte:
+    build: .
+    container_name: usus-pg-n1-norte
+    depends_on: [etcd1, etcd2, etcd3]
+    environment:
+      PATRONI_SCOPE: usus-cluster
+      PATRONI_NAME: n1-norte
+      PATRONI_CONNECT_ADDRESS: pg-n1-norte
+      PATRONI_ETCD3_HOSTS: etcd1:2379,etcd2:2379,etcd3:2379
+      PATRONI_SUPERUSER_PASSWORD: ${PATRONI_SUPERUSER_PASSWORD:-pg_secret_usus}
+      PATRONI_REPLICATION_PASSWORD: ${PATRONI_REPLICATION_PASSWORD:-rep_secret_usus}
+    ports:
+      - "5433:5432"
+      - "8009:8008"
+    volumes:
+      - pg_n1_data:/var/lib/postgresql/patroni
+      - ./certs:/etc/patroni/certs:ro
+    networks:
+      - usus_cluster_net
+
+  pg-n3-sur:
+    build: .
+    container_name: usus-pg-n3-sur
+    depends_on: [etcd1, etcd2, etcd3]
+    environment:
+      PATRONI_SCOPE: usus-cluster
+      PATRONI_NAME: n3-sur
+      PATRONI_CONNECT_ADDRESS: pg-n3-sur
+      PATRONI_ETCD3_HOSTS: etcd1:2379,etcd2:2379,etcd3:2379
+      PATRONI_SUPERUSER_PASSWORD: ${PATRONI_SUPERUSER_PASSWORD:-pg_secret_usus}
+      PATRONI_REPLICATION_PASSWORD: ${PATRONI_REPLICATION_PASSWORD:-rep_secret_usus}
+    ports:
+      - "5434:5432"
+      - "8010:8008"
+    volumes:
+      - pg_n3_data:/var/lib/postgresql/patroni
+      - ./certs:/etc/patroni/certs:ro
+    networks:
+      - usus_cluster_net
+
+volumes:
+  pg_n2_data:
+  pg_n1_data:
+  pg_n3_data:
+
+networks:
+  usus_cluster_net:
+    driver: bridge
