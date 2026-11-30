@@ -10,6 +10,7 @@ import 'features/auth/data/auth_repository.dart';
 import 'features/auth/data/rest_auth_repository.dart';
 import 'features/catalog/data/catalog_api_config.dart';
 import 'features/catalog/data/catalog_repository.dart';
+import 'features/catalog/data/demo_catalog_repository.dart';
 import 'features/catalog/data/offline_first_catalog_repository.dart';
 import 'features/catalog/data/rest_catalog_repository.dart';
 import 'features/catalog/presentation/home_page.dart';
@@ -65,14 +66,7 @@ class UsusApp extends StatefulWidget {
 class _UsusAppState extends State<UsusApp> {
   late final _settings = AppSettings(widget.preferences);
   late final CatalogRepository _catalog =
-      widget.catalogRepository ??
-      OfflineFirstCatalogRepository(
-        remote: RestCatalogRepository(
-          baseUrl: CatalogApiConfig.baseUrl,
-          getJson: ApiClient(baseUrl: CatalogApiConfig.baseUrl).getJson,
-        ),
-        localStore: LocalCatalogStore(preferences: widget.preferences),
-      );
+      widget.catalogRepository ?? DemoCatalogRepository();
 
   @override
   void dispose() {
