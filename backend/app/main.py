@@ -1,6 +1,33 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
+from app.api.v1.analytics import router as analytics_router
+from app.api.v1.auth import router as auth_router
+from app.api.v1.operations import router as operations_router
+from app.api.v1.products import router as products_router
+from app.api.v1.rentals import router as rentals_router
+from app.core.config import get_settings
+from app.core.exceptions import register_exception_handlers
+
+settings = get_settings()
+origins = [
+    origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()
+]
 
 app = FastAPI(title="Usus API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins or ["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+register_exception_handlers(app)
+
 app.include_router(health_router)
+app.include_router(auth_router)
+app.include_router(products_router)
+app.include_router(rentals_router)
+app.include_router(operations_router)
+app.include_router(analytics_router)

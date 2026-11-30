@@ -7,7 +7,19 @@ name = "usus-api"
 version = "0.1.0"
 description = "API REST del proyecto Usus"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115,<1", "pydantic>=2,<3", "uvicorn>=0.30,<1"]
+dependencies = [
+    "fastapi>=0.115,<1",
+    "pydantic>=2,<3",
+    "pydantic-settings>=2.6,<3",
+    "uvicorn>=0.30,<1",
+    "psycopg[binary]>=3.2,<4",
+    "pymongo>=4.10,<5",
+    "PyJWT>=2.10,<3",
+    "argon2-cffi>=23.1,<26",
+    "python-dotenv>=1.0,<2",
+    "pandas>=2.2,<4",
+    "matplotlib>=3.9,<4",
+]
 
 [project.optional-dependencies]
 dev = [

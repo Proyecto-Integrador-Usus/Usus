@@ -21,3 +21,14 @@
 | Resultado | Se implementaron tablas particionadas por zona (`Norte`, `Centro`, `Sur`), fragmentación vertical de `usuario`, vista enmascarada, `directorio_fragmentos`, 6 funciones SQL, 7 triggers, roles de mínimo privilegio y generación/carga de 110,000 registros sintéticos. |
 | Verificación local | Contenedores `usus-postgres-dev` y `usus-mongo-dev` levantados en estado `healthy`; carga exitosa de 5,003 usuarios, 10,005 artículos, 45,001 rentas, 35,001 pagos, 15,001 reseñas y 45,001 registros en `auditoria_renta`; respaldo `pg_dump` de 1.6 MB generado correctamente. |
 | Commit relacionado | Pendiente de registrar en PR de `feature/database-docker-schema`. |
+
+## 29 de noviembre de 2026 · Backend FastAPI, PostgreSQL (psycopg), MongoDB y Analítica
+
+| Campo | Registro |
+| --- | --- |
+| Integrante | Juan Daniel Arriaga Vera. |
+| Herramienta | Antigravity (Gemini). |
+| Propósito | Implementar la API REST en `backend/` con FastAPI, DB-API 2.0 (`psycopg`) con transacciones explícitas, `pymongo`, autenticación JWT con Argon2id por roles, pipeline OLAP con `pandas` y 3 gráficas `matplotlib`. |
+| Resultado | Se implementaron `app/core/` (configuración `.env`, excepciones de dominio, seguridad JWT/Argon2), `app/db/`, `app/repositories/`, endpoints `/api/v1/*` compatibles con Flutter (`RestCatalogRepository`), servicio de analítica OLAP y pruebas unitarias/integración. |
+| Verificación local | `ruff check app tests` sin errores; `pytest` con 5 pruebas pasando y 72.37% de cobertura; `bandit -r app` con 0 hallazgos; `pip-audit` sin vulnerabilidades conocidas. |
+| Commit relacionado | Pendiente de registrar en PR de `feature/backend-api-postgres-mongo`. |
