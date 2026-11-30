@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 
 from app.api.deps import get_product_repo
 from app.core.security import AuthenticatedUser, get_current_user, require_roles
@@ -36,3 +36,21 @@ def create_product(
     repo: ProductRepository = Depends(get_product_repo),
 ) -> ProductOut:
     return repo.create_product(owner_id=current_user.user_id, data=payload)
+
+
+photos_router = APIRouter(prefix="/api/v1/product-images", tags=["Catálogo"])
+
+
+@photos_router.get("/{digest}", response_class=Response)
+def product_photo(
+    digest: str = Path(pattern=r"^[0-9a-f]{64}$"),
+    repo: ProductRepository = Depends(get_product_repo),
+) -> Response:
+    return Response(
+        repo.get_photo(digest),
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

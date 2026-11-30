@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../catalog/domain/rental_product.dart';
+import '../../catalog/presentation/product_photo.dart';
 
 /// The cart icon also anchors the animation to its actual position in the app.
 class CartFlightTarget extends StatefulWidget {
@@ -102,11 +103,6 @@ class _Thumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = product.imageUrl;
     final fallback = Icon(product.imageIcon, color: context.colors.onSurface);
-    final ImageProvider? photo = url.isEmpty
-        ? null
-        : url.startsWith('assets/')
-        ? AssetImage(url)
-        : NetworkImage(url);
     return Container(
       width: 52,
       height: 52,
@@ -121,15 +117,7 @@ class _Thumbnail extends StatelessWidget {
       child: ClipOval(
         child: ColoredBox(
           color: context.colors.surface,
-          child: photo == null
-              ? fallback
-              : Image(
-                  image: photo,
-                  fit: BoxFit.cover,
-                  frameBuilder: (_, child, frame, _) =>
-                      frame == null ? fallback : child,
-                  errorBuilder: (_, _, _) => fallback,
-                ),
+          child: ProductPhoto(url, placeholder: fallback),
         ),
       ),
     );

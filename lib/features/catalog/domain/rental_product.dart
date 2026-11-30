@@ -72,8 +72,8 @@ class RentalProduct {
     final parsedUrls = rawUrls is List
         ? rawUrls.whereType<String>().where((u) => u.isNotEmpty).toList()
         : const <String>[];
-    final coverUrl = json['image_url'] as String? ??
-        (parsedUrls.isNotEmpty ? parsedUrls.first : '');
+    final cover = json['image_url'] as String? ?? '';
+    final coverUrl = cover.isEmpty && parsedUrls.isNotEmpty ? parsedUrls.first : cover;
     return RentalProduct(
       id: id.toString(),
       name: json['name'] as String? ?? 'Artículo en renta',

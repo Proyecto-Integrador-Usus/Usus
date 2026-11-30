@@ -58,9 +58,12 @@ class RestCatalogRepository extends CatalogRepository {
       );
     }
     final normalizedBaseUrl = baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final body = product.toJson();
+    // La primera foto de la galería es la portada. Enviar sus bytes una sola vez.
+    if (product.imageUrl.startsWith('data:')) body['image_url'] = '';
     final response = await post(
       Uri.parse('$normalizedBaseUrl/products'),
-      product.toJson(),
+      body,
     );
     final decoded = response is String ? jsonDecode(response) : response;
     if (decoded is Map<String, dynamic>) {

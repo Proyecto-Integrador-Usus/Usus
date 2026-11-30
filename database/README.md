@@ -59,3 +59,21 @@ docker exec -i usus-pg-n2-centro psql -U postgres -d usus_db < ../01_schema.sql
 ### Demo distribuida 2 + 1 (WireGuard `10.10.0.1` y `10.10.0.2`):
 - **PC Juan (`10.10.0.1`):** `docker compose -f docker-compose.juan.yml up -d --build`
 - **PC Omar (`10.10.0.2`):** `docker compose -f docker-compose.omar.yml up -d --build`
+
+## Fotos de artículos
+
+La API guarda los archivos seleccionados y el artículo en una misma transacción
+de PostgreSQL. La galería conserva las URLs externas y el orden seleccionado.
+Las imágenes subidas se sirven desde `/api/v1/product-images/{hash}`. Cada
+cliente debe configurar `API_BASE_URL` con la dirección de la API accesible
+desde ese dispositivo.
+
+Las instalaciones nuevas crean la tabla con el esquema inicial. Para actualizar
+un volumen de desarrollo existente, desde la raíz del repositorio ejecuta:
+
+```bash
+docker exec -i usus-postgres-dev psql -v ON_ERROR_STOP=1 -U postgres -d usus_db < database/migrations/003_product_images.sql
+```
+
+En el clúster aplica el mismo SQL en el primario vigente. Las rutas locales de
+publicaciones anteriores requieren volver a seleccionar la foto original.
