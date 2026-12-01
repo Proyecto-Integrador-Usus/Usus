@@ -25,6 +25,7 @@ class RentalProduct {
     required this.rating,
     required this.imageUrl,
     required this.imageIcon,
+    this.zona = 'Centro',
     this.isPopular = false,
     this.description = '',
     this.deposit = 0,
@@ -38,6 +39,7 @@ class RentalProduct {
   final RentalCategory category;
   final double pricePerDay;
   final String location;
+  final String zona;
   final double rating;
   final String imageUrl;
   final IconData imageIcon;
@@ -81,6 +83,7 @@ class RentalProduct {
       name: json['name'] as String? ?? 'Artículo en renta',
       category: category,
       pricePerDay: price is num ? price.toDouble() : 0,
+      zona: json['zona'] as String? ?? 'Centro',
       location: json['location'] as String? ?? 'Ubicación por confirmar',
       rating: rating is num ? rating.toDouble() : 0,
       imageUrl: coverUrl,
@@ -100,6 +103,7 @@ class RentalProduct {
     'category': category.name,
     'price_per_day': pricePerDay,
     'location': location,
+    'zona': zona,
     'rating': rating,
     'image_url': imageUrl,
     'image_urls': gallery,

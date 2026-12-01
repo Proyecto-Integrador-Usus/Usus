@@ -133,24 +133,34 @@ class _CheckoutPageState extends State<CheckoutPage> {
         paymentReference = '9940-${DateTime.now().millisecondsSinceEpoch % 1000000}';
     }
 
-    final order = widget.rentals.createOrder(
-      items: widget.cart.items,
-      deliveryMethod: widget.cart.deliveryMethod,
-      address: _address.text.trim(),
-      zonaNodo: _zonaNodo,
-      deliveryInstructions: _instructions.text.trim(),
-      rentalSubtotal: widget.cart.rentalSubtotal,
-      shippingCost: widget.cart.shippingCost,
-      depositTotal: widget.cart.depositTotal,
-      totalAmount: widget.cart.total,
-      paymentMethod: _paymentMethod,
-      paymentDetail: paymentDetail,
-      paymentReference: paymentReference,
-    );
-
-    widget.cart.clear();
-
+    late final RentalOrder order;
+    try {
+      order = await widget.rentals.createOrder(
+        items: widget.cart.items,
+        deliveryMethod: widget.cart.deliveryMethod,
+        address: _address.text.trim(),
+        zonaNodo: _zonaNodo,
+        deliveryInstructions: _instructions.text.trim(),
+        rentalSubtotal: widget.cart.rentalSubtotal,
+        shippingCost: widget.cart.shippingCost,
+        depositTotal: widget.cart.depositTotal,
+        totalAmount: widget.cart.total,
+        paymentMethod: _paymentMethod,
+        paymentDetail: paymentDetail,
+        paymentReference: paymentReference,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _termsError = error.toString();
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.toString())));
+      return;
+    }
     if (!mounted) return;
+    widget.cart.clear();
     await Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute(
         builder: (_) => ShipmentTrackingPage(

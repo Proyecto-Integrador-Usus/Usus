@@ -35,6 +35,12 @@ class MyRentalsPage extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
             ),
             actions: [
+              if (rentals.remote != null)
+                IconButton(
+                  tooltip: 'Actualizar rentas',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: rentals.loading ? null : rentals.refresh,
+                ),
               IconButton(
                 tooltip: 'Volver al inicio',
                 onPressed: () =>
@@ -46,7 +52,17 @@ class MyRentalsPage extends StatelessWidget {
               ),
             ],
           ),
-          body: orders.isEmpty
+          bottomNavigationBar: rentals.error == null
+              ? null
+              : SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text('No se pudo actualizar: ${rentals.error}'),
+                  ),
+                ),
+          body: rentals.loading && orders.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : orders.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),

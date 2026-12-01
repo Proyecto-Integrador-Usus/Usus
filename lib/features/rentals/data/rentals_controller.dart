@@ -3,8 +3,55 @@ import 'package:flutter/foundation.dart';
 import '../../cart/data/cart_controller.dart';
 import '../../cart/domain/cart_item.dart';
 import '../domain/rental_order.dart';
+import 'rest_rentals_repository.dart';
 
 class RentalsController extends ChangeNotifier {
+  RentalsController([this.remote]);
+  final RestRentalsRepository? remote;
+  bool loading = false;
+  String? error;
+  bool _disposed = false;
+  int _generation = 0;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> refresh() async {
+    final repo = remote;
+    if (repo == null) return;
+    final generation = ++_generation;
+    loading = true;
+    error = null;
+    _changed();
+    try {
+      if (_orders.isEmpty) {
+        final cached = await repo.cached();
+        if (generation != _generation || _disposed) return;
+        _orders.addAll(cached);
+        _changed();
+      }
+      final result = await repo.refresh();
+      if (generation != _generation || _disposed) return;
+      _orders
+        ..clear()
+        ..addAll(result);
+    } catch (e) {
+      if (generation == _generation) error = e.toString();
+    } finally {
+      if (generation == _generation) {
+        loading = false;
+        _changed();
+      }
+    }
+  }
+
   final List<RentalOrder> _orders = [];
 
   List<RentalOrder> get orders => List.unmodifiable(_orders);
@@ -16,7 +63,7 @@ class RentalsController extends ChangeNotifier {
     return null;
   }
 
-  RentalOrder createOrder({
+  Future<RentalOrder> createOrder({
     required List<CartItem> items,
     required DeliveryMethod deliveryMethod,
     required String address,
@@ -29,11 +76,33 @@ class RentalsController extends ChangeNotifier {
     required PaymentMethod paymentMethod,
     required String paymentDetail,
     required String paymentReference,
-  }) {
+  }) async {
+    final repo = remote;
+    if (repo != null) {
+      final id = await repo.checkout(
+        items,
+        deliveryMethod,
+        address,
+        deliveryInstructions,
+        paymentMethod,
+        totalAmount,
+        zone: zonaNodo.replaceFirst('Zona ', ''),
+      );
+      await refresh();
+      final order = byId(id.toString());
+      if (order == null) {
+        throw StateError(
+          'Pedido registrado. Reintenta para recuperar su comprobante.',
+        );
+      }
+      await repo.finishCheckout();
+      return order;
+    }
     final now = DateTime.now();
-    final suffix = (now.millisecondsSinceEpoch % 100000)
-        .toString()
-        .padLeft(5, '0');
+    final suffix = (now.millisecondsSinceEpoch % 100000).toString().padLeft(
+      5,
+      '0',
+    );
     final idRenta = 'RNT-$suffix';
 
     final payment = RentalPayment(
@@ -96,7 +165,7 @@ class RentalsController extends ChangeNotifier {
     return order;
   }
 
-  void advanceShipment(String idRenta) {
+  Future<void> advanceShipment(String idRenta) async {
     final index = _orders.indexWhere((o) => o.idRenta == idRenta);
     if (index == -1) return;
     final order = _orders[index];
@@ -108,13 +177,18 @@ class RentalsController extends ChangeNotifier {
       ShipmentStage.completed => null,
     };
     if (next == null) return;
+    if (remote != null) {
+      await remote!.advance(order, next);
+      await refresh();
+      return;
+    }
 
     final now = DateTime.now();
     final eventDetail = switch (next) {
-      ShipmentStage.inTransit => order.shipment.deliveryMethod ==
-              DeliveryMethod.pickup
-          ? 'Listo para recolección en ${order.shipment.zonaNodo}.'
-          : '${order.shipment.repartidor} va rumbo a ${order.shipment.direccion}.',
+      ShipmentStage.inTransit =>
+        order.shipment.deliveryMethod == DeliveryMethod.pickup
+            ? 'Listo para recolección en ${order.shipment.zonaNodo}.'
+            : '${order.shipment.repartidor} va rumbo a ${order.shipment.direccion}.',
       ShipmentStage.delivered =>
         'Entregado conforme en ${order.shipment.direccion}.',
       ShipmentStage.completed =>
@@ -126,28 +200,29 @@ class RentalsController extends ChangeNotifier {
       stage: next,
       timeline: [
         ...order.shipment.timeline,
-        ShipmentEvent(
-          title: next.label,
-          detail: eventDetail,
-          timestamp: now,
-        ),
+        ShipmentEvent(title: next.label, detail: eventDetail, timestamp: now),
       ],
     );
     _orders[index] = order.copyWith(shipment: updatedShipment);
     notifyListeners();
   }
 
-  void submitReview({
+  Future<void> submitReview({
     required String idRenta,
     required int calificacion,
     required String comentario,
-  }) {
+  }) async {
     final index = _orders.indexWhere((o) => o.idRenta == idRenta);
     if (index == -1) return;
     final order = _orders[index];
     if (!order.isFinalized) return;
 
     final now = DateTime.now();
+    if (remote != null) {
+      await remote!.review(order, calificacion, comentario);
+      await refresh();
+      return;
+    }
     final review = RentalReview(
       idResena: 'RES-${now.millisecondsSinceEpoch % 100000}',
       calificacion: calificacion.clamp(1, 5),
@@ -158,17 +233,22 @@ class RentalsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void submitReport({
+  Future<void> submitReport({
     required String idRenta,
     required String idUsuario,
     required String tipo,
     required String descripcion,
-  }) {
+  }) async {
     final index = _orders.indexWhere((o) => o.idRenta == idRenta);
     if (index == -1) return;
     final order = _orders[index];
 
     final now = DateTime.now();
+    if (remote != null) {
+      await remote!.report(order, tipo, descripcion);
+      await refresh();
+      return;
+    }
     final report = RentalReport(
       idReporte: 'REP-${now.millisecondsSinceEpoch % 100000}',
       idUsuario: idUsuario,
@@ -177,9 +257,7 @@ class RentalsController extends ChangeNotifier {
       fecha: now,
       estado: 'Pendiente',
     );
-    _orders[index] = order.copyWith(
-      reports: [report, ...order.reports],
-    );
+    _orders[index] = order.copyWith(reports: [report, ...order.reports]);
     notifyListeners();
   }
 

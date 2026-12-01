@@ -3,7 +3,13 @@ from fastapi import APIRouter, Depends, status
 from app.api.deps import get_operations_repo
 from app.core.security import AuthenticatedUser, get_current_user, require_roles
 from app.repositories.operations_repository import OperationsRepository
-from app.schemas.models import PaymentCreate, ReportCreate, ReviewCreate, ShipmentCreate
+from app.schemas.models import (
+    PaymentCreate,
+    ReportCreate,
+    ReviewCreate,
+    ShipmentCreate,
+    ShipmentTransition,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["Operaciones"])
 
@@ -11,10 +17,10 @@ router = APIRouter(prefix="/api/v1", tags=["Operaciones"])
 @router.post("/payments", status_code=status.HTTP_201_CREATED)
 def create_payment(
     payload: PaymentCreate,
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     repo: OperationsRepository = Depends(get_operations_repo),
 ) -> dict:
-    return repo.create_payment(payload)
+    return repo.create_payment(user.user_id, payload)
 
 
 @router.post("/shipments", status_code=status.HTTP_201_CREATED)
@@ -23,16 +29,16 @@ def create_shipment(
     _user: AuthenticatedUser = Depends(require_roles("arrendador", "administrador")),
     repo: OperationsRepository = Depends(get_operations_repo),
 ) -> dict:
-    return repo.create_shipment(payload)
+    return repo.create_shipment(_user, payload)
 
 
 @router.post("/reviews", status_code=status.HTTP_201_CREATED)
 def create_review(
     payload: ReviewCreate,
-    _user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(get_current_user),
     repo: OperationsRepository = Depends(get_operations_repo),
 ) -> dict:
-    return repo.create_review(payload)
+    return repo.create_review(user.user_id, payload)
 
 
 @router.post("/reports", status_code=status.HTTP_201_CREATED)
@@ -42,3 +48,29 @@ def create_report(
     repo: OperationsRepository = Depends(get_operations_repo),
 ) -> dict:
     return repo.create_report(user.user_id, payload)
+
+
+@router.get("/payments")
+def my_payments(
+    user: AuthenticatedUser = Depends(get_current_user),
+    repo: OperationsRepository = Depends(get_operations_repo),
+) -> list[dict]:
+    return repo.my_payments(user.user_id)
+
+
+@router.get("/shipments")
+def my_shipments(
+    user: AuthenticatedUser = Depends(get_current_user),
+    repo: OperationsRepository = Depends(get_operations_repo),
+) -> list[dict]:
+    return repo.my_shipments(user.user_id)
+
+
+@router.post("/shipments/{shipment_id}/status")
+def advance_shipment(
+    shipment_id: int,
+    data: ShipmentTransition,
+    user: AuthenticatedUser = Depends(get_current_user),
+    repo: OperationsRepository = Depends(get_operations_repo),
+) -> dict:
+    return repo.advance_shipment(shipment_id, user, data.estado)

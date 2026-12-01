@@ -1,7 +1,7 @@
 import secrets
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     )
     mongo_db: str = "usus_analytics"
     jwt_secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+    phone_encryption_key: SecretStr | None = None
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 120
     cors_origins: str = "*"

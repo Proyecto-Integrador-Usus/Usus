@@ -7,6 +7,7 @@ import 'core/settings/app_settings.dart';
 import 'core/storage/local_catalog_store.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/data/auth_repository.dart';
+import 'features/rentals/data/rest_rentals_repository.dart';
 import 'features/auth/data/rest_auth_repository.dart';
 import 'features/catalog/data/catalog_api_config.dart';
 import 'features/catalog/data/catalog_repository.dart';
@@ -24,6 +25,7 @@ Future<void> main() async {
     apiClient.setAccessToken(savedToken);
   }
 
+  final store = LocalCatalogStore(preferences: preferences);
   final catalogRepository = OfflineFirstCatalogRepository(
     remote: RestCatalogRepository(
       baseUrl: CatalogApiConfig.baseUrl,
@@ -31,7 +33,7 @@ Future<void> main() async {
       deleteJson: apiClient.deleteJson,
       postJson: apiClient.postJson,
     ),
-    localStore: LocalCatalogStore(preferences: preferences),
+    localStore: store,
   );
 
   final authRepository = RestAuthRepository(
@@ -42,6 +44,8 @@ Future<void> main() async {
   runApp(
     UsusApp(
       auth: authRepository,
+      initialAccount: authRepository.savedProfile,
+      rentalsFor: (account) => RestRentalsRepository(apiClient, store, account),
       catalogRepository: catalogRepository,
       preferences: preferences,
     ),
@@ -53,9 +57,13 @@ class UsusApp extends StatefulWidget {
     super.key,
     required this.auth,
     this.catalogRepository,
+    this.rentalsFor,
+    this.initialAccount,
     this.preferences,
   });
 
+  final AccountProfile? initialAccount;
+  final RestRentalsRepository Function(String)? rentalsFor;
   final AuthRepository auth;
   final CatalogRepository? catalogRepository;
   final SharedPreferences? preferences;
@@ -81,7 +89,9 @@ class _UsusAppState extends State<UsusApp> {
     child: HomePage(
       repository: _catalog,
       auth: widget.auth,
+      initialAccount: widget.initialAccount,
       settings: _settings,
+      rentalsFor: widget.rentalsFor,
     ),
     builder: (context, home) => MaterialApp(
       title: 'Usus | Renta lo que necesitas',

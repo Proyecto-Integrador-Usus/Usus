@@ -75,7 +75,7 @@ class RentalShipment {
   final String direccion;
   final double costo;
   final DateTime fechaEnvio;
-  final DateTime fechaEntregaEstimada;
+  final DateTime? fechaEntregaEstimada;
   final ShipmentStage stage;
   final String codigoSeguimiento;
   final String zonaNodo;
@@ -147,11 +147,15 @@ class RentalOrder {
     required this.totalAmount,
     required this.payment,
     required this.shipment,
+    this.serverStatus,
+    this.canAdvanceShipment = false,
     this.review,
     this.reports = const [],
   });
 
   final String idRenta;
+  final String? serverStatus;
+  final bool canAdvanceShipment;
   final DateTime createdAt;
   final List<CartItem> items;
   final double rentalSubtotal;
@@ -169,6 +173,7 @@ class RentalOrder {
       items.fold(0, (sum, item) => sum + item.quantity);
 
   String get estadoRenta {
+    if (serverStatus != null) return serverStatus!;
     if (reports.isNotEmpty && !isFinalized) return 'Con reporte';
     return switch (shipment.stage) {
       ShipmentStage.preparing => 'Confirmada',
@@ -185,6 +190,8 @@ class RentalOrder {
   }) {
     return RentalOrder(
       idRenta: idRenta,
+      serverStatus: serverStatus,
+      canAdvanceShipment: canAdvanceShipment,
       createdAt: createdAt,
       items: items,
       rentalSubtotal: rentalSubtotal,

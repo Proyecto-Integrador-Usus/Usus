@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:usus/core/storage/local_catalog_store.dart';
@@ -6,6 +7,8 @@ import 'package:usus/features/catalog/data/rest_catalog_repository.dart';
 
 void main() {
   test('OfflineFirstCatalogRepository guarda en local y recupera ante error de red', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final localStore = LocalCatalogStore(preferences: prefs);

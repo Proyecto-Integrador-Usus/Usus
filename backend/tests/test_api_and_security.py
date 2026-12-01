@@ -90,7 +90,7 @@ class FakeRentalRepo:
     def list_by_user(self, user_id: int) -> list[RentalOut]:
         return []
 
-    def update_status(self, rental_id: int, zona: str, data) -> RentalOut:
+    def update_status(self, user, rental_id: int, zona: str, data) -> RentalOut:
         return RentalOut(
             id_renta=rental_id,
             id_usuario=1,
@@ -105,13 +105,13 @@ class FakeRentalRepo:
 
 
 class FakeOpsRepo:
-    def create_payment(self, data) -> dict:
+    def create_payment(self, user_id, data) -> dict:
         return {"id_pago": 1, "monto": data.monto, "estado": "completado"}
 
-    def create_shipment(self, data) -> dict:
+    def create_shipment(self, user, data) -> dict:
         return {"id_envio": 1, "tipo_envio": data.tipo_envio, "estado": "preparando"}
 
-    def create_review(self, data) -> dict:
+    def create_review(self, user_id, data) -> dict:
         return {"id_resena": 1, "calificacion": data.calificacion}
 
     def create_report(self, user_id: int, data) -> dict:

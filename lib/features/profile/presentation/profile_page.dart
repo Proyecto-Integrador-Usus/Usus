@@ -460,7 +460,7 @@ class _ProfilePageState extends State<ProfilePage> {
           );
         }
         return _Panel(
-          title: 'Comprobantes de la demo',
+          title: 'Comprobantes de renta',
           children: [
             for (final order in orders)
               ExpansionTile(
@@ -580,13 +580,13 @@ class _ProfilePageState extends State<ProfilePage> {
             ListTile(
               title: Text('Datos de prueba'),
               subtitle: Text(
-                'Usa información ficticia para registrar tu cuenta y probar el pago. Las cuentas y rentas se conservan mientras la aplicación está abierta.',
+                'Usa información ficticia para registrar tu cuenta y probar el pago. Puedes consultar tus rentas desde el perfil.',
               ),
             ),
             ListTile(
-              title: Text('Rentas y pagos simulados'),
+              title: Text('Registro de pagos'),
               subtitle: Text(
-                'Las fechas, importes y estados de envío sirven para probar el proceso de renta. Los comprobantes son de demostración y carecen de validez fiscal.',
+                'El proyecto registra el método de pago y el importe de la renta. Usa tarjetas ficticias durante las pruebas.',
               ),
             ),
           ],

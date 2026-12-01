@@ -26,6 +26,24 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
   int _selectedRating = 5;
   final _reviewController = TextEditingController();
   String? _reviewError;
+  bool _saving = false;
+
+  Future<bool> _save(Future<void> Function() action) async {
+    if (_saving) return false;
+    setState(() => _saving = true);
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -33,7 +51,8 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
     super.dispose();
   }
 
-  String _formatDateTime(DateTime dt) {
+  String _formatDateTime(DateTime? dt) {
+    if (dt == null) return 'Por confirmar';
     final d = dt.day.toString().padLeft(2, '0');
     final m = dt.month.toString().padLeft(2, '0');
     final h = dt.hour.toString().padLeft(2, '0');
@@ -48,12 +67,15 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
     );
 
     if (result != null && mounted) {
-      widget.rentals.submitReport(
-        idRenta: order.idRenta,
-        idUsuario: widget.account.email,
-        tipo: result.type,
-        descripcion: result.description,
+      final saved = await _save(
+        () => widget.rentals.submitReport(
+          idRenta: order.idRenta,
+          idUsuario: widget.account.email,
+          tipo: result.type,
+          descripcion: result.description,
+        ),
       );
+      if (!saved || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Reporte registrado. Nuestro equipo lo revisará.'),
@@ -62,7 +84,7 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
     }
   }
 
-  void _submitReview(RentalOrder order) {
+  Future<void> _submitReview(RentalOrder order) async {
     final comment = _reviewController.text.trim();
     if (comment.length < 4) {
       setState(() {
@@ -71,11 +93,14 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
       return;
     }
     setState(() => _reviewError = null);
-    widget.rentals.submitReview(
-      idRenta: order.idRenta,
-      calificacion: _selectedRating,
-      comentario: comment,
+    final saved = await _save(
+      () => widget.rentals.submitReview(
+        idRenta: order.idRenta,
+        calificacion: _selectedRating,
+        comentario: comment,
+      ),
     );
+    if (!saved || !mounted) return;
     _reviewController.clear();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('¡Gracias por tu reseña!')),
@@ -127,14 +152,23 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
               final trackingSection = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_saving || widget.rentals.loading)
+                    const LinearProgressIndicator(),
+                  if (widget.rentals.error != null) Text(widget.rentals.error!),
                   _ShipmentHeroCard(
                     order: order,
                     formattedEta: _formatDateTime(
                       order.shipment.fechaEntregaEstimada,
                     ),
-                    onAdvance: order.isFinalized
+                    onAdvance:
+                        _saving ||
+                            order.isFinalized ||
+                            (widget.rentals.remote != null &&
+                                !order.canAdvanceShipment)
                         ? null
-                        : () => widget.rentals.advanceShipment(order.idRenta),
+                        : () => _save(
+                            () => widget.rentals.advanceShipment(order.idRenta),
+                          ),
                   ),
                   const SizedBox(height: 16),
                   _TimelineCard(
@@ -312,7 +346,15 @@ class _ShipmentHeroCard extends StatelessWidget {
                 side: const BorderSide(color: AppColors.mustard),
               ),
               icon: const Icon(Icons.fast_forward_rounded, size: 18),
-              label: const Text('Avanzar estado del envío (Demo)'),
+              label: Text(
+                order.serverStatus == null
+                    ? 'Avanzar estado del envío (Demo)'
+                    : switch (stage) {
+                        ShipmentStage.preparing => 'Despachar envío',
+                        ShipmentStage.inTransit => 'Confirmar recepción',
+                        _ => 'Confirmar devolución',
+                      },
+              ),
             ),
           ],
         ],

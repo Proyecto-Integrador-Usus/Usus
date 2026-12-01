@@ -8,6 +8,14 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: usus_db
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -27,7 +35,13 @@ jobs:
       - name: Verificar estilo
         run: ruff check app tests
       - name: Ejecutar pruebas y medir cobertura
-        run: python -m pytest
+        env:
+          USUS_TEST_POSTGRES: '1'
+          PGPASSWORD: ci_only
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d usus_db -f ../database/01_schema.sql
+          python -m app.services.phone_crypto init
+          python -m pytest
       - name: Analizar seguridad del código
         run: bandit -r app
       - name: Auditar dependencias instaladas

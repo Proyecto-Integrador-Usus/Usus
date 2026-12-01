@@ -9,6 +9,7 @@ import '../../cart/presentation/cart_flight_target.dart';
 import '../../cart/presentation/cart_page.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../rentals/data/rentals_controller.dart';
+import '../../rentals/data/rest_rentals_repository.dart';
 import '../../rentals/domain/rental_period.dart';
 import '../../rentals/presentation/my_rentals_page.dart';
 import '../data/catalog_repository.dart';
@@ -20,12 +21,16 @@ import 'product_photo.dart';
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
+    this.rentalsFor,
+    this.initialAccount,
     required this.repository,
     required this.auth,
     required this.settings,
   });
 
   final CatalogRepository repository;
+  final AccountProfile? initialAccount;
+  final RestRentalsRepository Function(String)? rentalsFor;
   final AuthRepository auth;
   final AppSettings settings;
 
@@ -48,8 +53,12 @@ class _HomePageState extends State<HomePage> {
   final _profileCart = GlobalKey<CartFlightTargetState>();
   final _accountRentals = <String?, RentalsController>{};
   String? get _accountKey => _account?.email.trim().toLowerCase();
-  RentalsController get _rentals =>
-      _accountRentals.putIfAbsent(_accountKey, RentalsController.new);
+  RentalsController get _rentals => _accountRentals.putIfAbsent(
+    _accountKey,
+    () => RentalsController(
+      _accountKey == null ? null : widget.rentalsFor?.call(_accountKey!),
+    ),
+  );
   List<RentalProduct> _products = [];
   final _accountFavorites = <String, Set<String>>{};
   final _guestFavorites = <String>{};
@@ -60,6 +69,8 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _account = widget.initialAccount;
+    if (_account != null) _rentals.refresh();
     _loadProducts();
   }
 
@@ -147,6 +158,7 @@ class _HomePageState extends State<HomePage> {
         _favorites.addAll(_guestFavorites);
         _guestFavorites.clear();
       });
+      await _rentals.refresh();
     }
   }
 
@@ -200,6 +212,9 @@ class _HomePageState extends State<HomePage> {
     );
     if (mounted && signOut == true) {
       final logout = widget.auth.logout();
+      if (widget.rentalsFor != null) {
+        _accountRentals.remove(_accountKey)?.dispose();
+      }
       setState(() {
         _account = null;
         _cart.clear();
