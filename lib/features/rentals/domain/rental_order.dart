@@ -180,6 +180,7 @@ class RentalOrder {
       ShipmentStage.preparing => 'Confirmada',
       ShipmentStage.inTransit => 'En camino',
       ShipmentStage.delivered => 'En uso',
+      ShipmentStage.returning => 'Devolución en camino',
       ShipmentStage.completed => 'Finalizada',
     };
   }
