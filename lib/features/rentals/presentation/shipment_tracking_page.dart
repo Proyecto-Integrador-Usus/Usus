@@ -260,9 +260,10 @@ class _ShipmentHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final stage = order.shipment.stage;
     final progress = switch (stage) {
-      ShipmentStage.preparing => 0.25,
-      ShipmentStage.inTransit => 0.55,
-      ShipmentStage.delivered => 0.80,
+      ShipmentStage.preparing => 0.20,
+      ShipmentStage.inTransit => 0.45,
+      ShipmentStage.delivered => 0.70,
+      ShipmentStage.returning => 0.88,
       ShipmentStage.completed => 1.0,
     };
 
@@ -352,7 +353,8 @@ class _ShipmentHeroCard extends StatelessWidget {
                     : switch (stage) {
                         ShipmentStage.preparing => 'Despachar envío',
                         ShipmentStage.inTransit => 'Confirmar recepción',
-                        _ => 'Confirmar devolución',
+                        ShipmentStage.delivered => 'Iniciar devolución',
+                        _ => 'Confirmar devolución recibida',
                       },
               ),
             ),

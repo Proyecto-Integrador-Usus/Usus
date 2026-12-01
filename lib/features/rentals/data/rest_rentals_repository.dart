@@ -6,6 +6,7 @@ import '../../../core/storage/local_catalog_store.dart';
 import '../../cart/data/cart_controller.dart';
 import '../../cart/domain/cart_item.dart';
 import '../../catalog/domain/rental_product.dart';
+import '../domain/owner_rental_summary.dart';
 import '../domain/rental_order.dart';
 import '../domain/rental_period.dart';
 
@@ -126,11 +127,32 @@ class RestRentalsRepository {
   Future<void> finishCheckout() =>
       store.writeAccountData('$_cache.checkout', '{}');
 
+  Future<List<OwnerRentalSummary>> fetchOwnerRentals() async {
+    final rows = await client.getJson(_uri('rentals/owner')) as List;
+    return rows
+        .cast<Json>()
+        .map(OwnerRentalSummary.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<void> transitionShipmentById(
+    int shipmentId,
+    String targetState, {
+    String guiaDevolucion = '',
+  }) async {
+    await client.postJson(_uri('shipments/$shipmentId/status'), {
+      'estado': targetState,
+      if (guiaDevolucion.trim().isNotEmpty)
+        'guia_devolucion': guiaDevolucion.trim(),
+    });
+  }
+
   Future<void> advance(RentalOrder order, ShipmentStage stage) async {
     final state = switch (stage) {
       ShipmentStage.inTransit => 'en_camino',
       ShipmentStage.delivered => 'entregado',
-      ShipmentStage.completed => 'finalizada',
+      ShipmentStage.returning => 'devolucion_en_camino',
+      ShipmentStage.completed => 'devolucion_recibida',
       ShipmentStage.preparing => throw StateError('Transición inválida'),
     };
     await client.postJson(_uri('shipments/${order.shipment.idEnvio}/status'), {
@@ -205,12 +227,13 @@ class RestRentalsRepository {
     final stage = r['estado'] == 'finalizada'
         ? ShipmentStage.completed
         : switch (s['estado']) {
-            'en_camino' => ShipmentStage.inTransit,
+            'en_camino' || 'listo_para_recoger' => ShipmentStage.inTransit,
             'entregado' || 'recolectado' => ShipmentStage.delivered,
-            _ =>
-              r['estado'] == 'en_curso'
-                  ? ShipmentStage.delivered
-                  : ShipmentStage.preparing,
+            'devolucion_en_camino' => ShipmentStage.returning,
+            'devolucion_recibida' => ShipmentStage.completed,
+            _ => r['estado'] == 'en_curso'
+                ? ShipmentStage.delivered
+                : ShipmentStage.preparing,
           };
     final review = r['review'] as Json?;
     return RentalOrder(
@@ -225,7 +248,9 @@ class RestRentalsRepository {
       canAdvanceShipment:
           s['id_envio'] != null &&
           r['estado'] != 'cancelada' &&
-          (s['es_propietario'] == true || stage == ShipmentStage.inTransit),
+          (s['es_propietario'] == true ||
+              stage == ShipmentStage.inTransit ||
+              stage == ShipmentStage.delivered),
       payment: RentalPayment(
         idPago: p['id_pago']?.toString() ?? 'Sin registro',
         monto: number(p['monto']),

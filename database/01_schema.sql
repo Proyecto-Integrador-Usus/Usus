@@ -165,10 +165,26 @@ CREATE TABLE IF NOT EXISTS envio (
     tipo_envio    VARCHAR(30) NOT NULL CHECK (tipo_envio IN ('domicilio', 'recoleccion_sucursal')),
     direccion     TEXT NOT NULL,
     costo         NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (costo >= 0),
-    fecha_envio   TIMESTAMPTZ,
-    fecha_entrega TIMESTAMPTZ,
-    estado        VARCHAR(30) NOT NULL DEFAULT 'preparando'
-                  CHECK (estado IN ('preparando', 'en_camino', 'entregado', 'recolectado', 'cancelado')),
+    fecha_envio               TIMESTAMPTZ,
+    fecha_entrega             TIMESTAMPTZ,
+    despachado_por            BIGINT REFERENCES usuario_publico(id_usuario),
+    recibido_por              BIGINT REFERENCES usuario_publico(id_usuario),
+    fecha_inicio_devolucion   TIMESTAMPTZ,
+    devolucion_iniciada_por   BIGINT REFERENCES usuario_publico(id_usuario),
+    guia_devolucion           TEXT NOT NULL DEFAULT '',
+    fecha_devolucion_recibida TIMESTAMPTZ,
+    devolucion_confirmada_por BIGINT REFERENCES usuario_publico(id_usuario),
+    estado                    VARCHAR(30) NOT NULL DEFAULT 'preparando'
+                              CHECK (estado IN (
+                                  'preparando',
+                                  'listo_para_recoger',
+                                  'en_camino',
+                                  'entregado',
+                                  'recolectado',
+                                  'devolucion_en_camino',
+                                  'devolucion_recibida',
+                                  'cancelado'
+                              )),
     FOREIGN KEY (id_renta, zona) REFERENCES renta(id_renta, zona)
 );
 

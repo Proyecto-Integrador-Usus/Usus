@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../cart/data/cart_controller.dart';
 import '../../cart/domain/cart_item.dart';
+import '../domain/owner_rental_summary.dart';
 import '../domain/rental_order.dart';
 import 'rest_rentals_repository.dart';
 
@@ -53,8 +54,43 @@ class RentalsController extends ChangeNotifier {
   }
 
   final List<RentalOrder> _orders = [];
+  final List<OwnerRentalSummary> _ownerRentals = [];
+  bool ownerLoading = false;
+  String? ownerError;
 
   List<RentalOrder> get orders => List.unmodifiable(_orders);
+  List<OwnerRentalSummary> get ownerRentals => List.unmodifiable(_ownerRentals);
+
+  Future<void> loadOwnerRentals() async {
+    final repo = remote;
+    if (repo == null) return;
+    ownerLoading = true;
+    ownerError = null;
+    _changed();
+    try {
+      final items = await repo.fetchOwnerRentals();
+      if (_disposed) return;
+      _ownerRentals
+        ..clear()
+        ..addAll(items);
+    } catch (e) {
+      ownerError = e.toString();
+    } finally {
+      ownerLoading = false;
+      _changed();
+    }
+  }
+
+  Future<void> transitionOwnerShipment(
+    OwnerRentalSummary rental,
+    String targetState,
+  ) async {
+    final repo = remote;
+    final shipmentId = rental.idEnvio;
+    if (repo == null || shipmentId == null) return;
+    await repo.transitionShipmentById(shipmentId, targetState);
+    await loadOwnerRentals();
+  }
 
   RentalOrder? byId(String idRenta) {
     for (final order in _orders) {
@@ -173,7 +209,8 @@ class RentalsController extends ChangeNotifier {
     final next = switch (current) {
       ShipmentStage.preparing => ShipmentStage.inTransit,
       ShipmentStage.inTransit => ShipmentStage.delivered,
-      ShipmentStage.delivered => ShipmentStage.completed,
+      ShipmentStage.delivered => ShipmentStage.returning,
+      ShipmentStage.returning => ShipmentStage.completed,
       ShipmentStage.completed => null,
     };
     if (next == null) return;
@@ -191,6 +228,8 @@ class RentalsController extends ChangeNotifier {
             : '${order.shipment.repartidor} va rumbo a ${order.shipment.direccion}.',
       ShipmentStage.delivered =>
         'Entregado conforme en ${order.shipment.direccion}.',
+      ShipmentStage.returning =>
+        'El cliente inició la devolución de los artículos.',
       ShipmentStage.completed =>
         'Artículos devueltos sin novedad. Ya puedes dejar tu reseña.',
       ShipmentStage.preparing => next.description,
