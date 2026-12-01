@@ -43,3 +43,14 @@
 | Resultado | Se crearon `ApiClient`, `LocalCatalogStore`, `OfflineFirstCatalogRepository`, `RestAuthRepository`, permisos en `AndroidManifest.xml` y botones de cámara/galería con manejo de errores en plataformas sin cámara. |
 | Verificación local | Pendiente de correr `flutter pub get`, `flutter analyze` y `flutter test` en entorno con Flutter SDK (Windows). |
 | Commit relacionado | Pendiente de registrar en PR de `feature/flutter-api-localdb-native`. |
+
+## 1 de diciembre de 2026 · Procedimientos almacenados y validación del clúster Patroni
+
+| Campo | Registro |
+| --- | --- |
+| Integrante | Juan Daniel Arriaga Vera. |
+| Herramienta | Antigravity (Gemini). |
+| Propósito | Agregar procedimientos almacenados (`sp_registrar_renta_completa`, `sp_finalizar_renta`) en `database/01_schema.sql` y `database/migrations/006_stored_procedures.sql`, y validar el clúster distribuido de 3 nodos (Patroni + etcd + TLS) en Docker. |
+| Resultado | Se implementaron ambos procedimientos almacenados y se corrigió la copia de certificados TLS en `database/cluster/Dockerfile` y `entrypoint.sh` usando `gosu`. |
+| Verificación local | `CALL sp_registrar_renta_completa` y `CALL sp_finalizar_renta` ejecutados con éxito en `usus-postgres-dev`. En `docker-compose.cluster-local.yml` se verificó replicación síncrona (`lag: 0`), caída de `n2-centro`, promoción automática de `n1-norte` a `leader` (`timeline: 2`), `n3-sur` como `sync_standby` y reincorporación automática de `n2-centro` como `replica` en `streaming`. |
+| Commit relacionado | Pendiente de registrar en PR de `feature/db-procedure-and-cluster-test`. |
