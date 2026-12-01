@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:usus/features/auth/data/auth_repository.dart';
 import 'package:usus/main.dart';
 import 'package:usus/features/catalog/data/rest_catalog_repository.dart';
+import 'package:usus/features/catalog/domain/rental_product.dart';
 import 'package:usus/features/cart/presentation/cart_flight_target.dart';
 
 void main() {
@@ -170,7 +171,10 @@ void main() {
           catalogRepository: RestCatalogRepository(
             baseUrl: 'http://localhost/api/v1',
             getJson: (_) async => [],
-            postJson: (_, body) async => {...body, 'id': '210'},
+            postJson: (_, body) async {
+              expect(body['category'], 'other');
+              return {...body, 'id': '210'};
+            },
           ),
         ));
         await tester.pumpAndSettle();
@@ -212,6 +216,9 @@ void main() {
         await tap(find.byType(ElevatedButton));
         expect(find.text('Completa este campo.'), findsNWidgets(2));
 
+        await tap(find.byType(DropdownButtonFormField<RentalCategory>));
+        await tap(find.text('Otros').last);
+
         // Llenar título, descripción, precio y depósito.
         final formFields = find.byType(TextFormField);
         // 0: URL de imagen, 1: Título, 2: Descripción, 3: Precio, 4: Depósito, 5: Ubicación
@@ -229,7 +236,9 @@ void main() {
         await tap(find.text('Zona Norte'));
         await tap(find.byType(ElevatedButton));
 
-        // El nuevo producto aparece en el catálogo principal.
+        // La respuesta de la API conserva Otros al aplicar el filtro del catálogo.
+        if (wide) await tap(find.text('Otros').first);
+        expect(find.text('OTROS'), findsOneWidget);
         expect(find.text('Tablón rectangular para 8 personas'), findsOneWidget);
       },
     );

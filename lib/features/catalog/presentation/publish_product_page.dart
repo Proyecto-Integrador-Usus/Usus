@@ -278,7 +278,7 @@ class _PublishProductPageState extends State<PublishProductPage> {
             imageUrlController: _imageUrlInput,
             imageError: _imageError,
             onAddUrl: _addImageUrl,
-            onAddSample: _addSampleImage,
+            onAddSample: _sampleByCategory.containsKey(_category) ? _addSampleImage : null,
             onPickCamera: () => _pickImage(ImageSource.camera),
             onPickGallery: () => _pickImage(ImageSource.gallery),
             onSetCover: _setAsCover,
@@ -392,7 +392,7 @@ class _PhotosSection extends StatelessWidget {
   final TextEditingController imageUrlController;
   final String? imageError;
   final VoidCallback onAddUrl;
-  final VoidCallback onAddSample;
+  final VoidCallback? onAddSample;
   final VoidCallback onPickCamera;
   final VoidCallback onPickGallery;
   final ValueChanged<int> onSetCover;
