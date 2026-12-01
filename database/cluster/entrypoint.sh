@@ -5,9 +5,15 @@ CONFIG_FILE="/etc/patroni/patroni.yml"
 SSL_BLOCK=""
 
 if [ -f "/etc/patroni/certs/server.crt" ] && [ -f "/etc/patroni/certs/server.key" ]; then
+  mkdir -p /var/lib/postgresql/certs
+  cp /etc/patroni/certs/server.crt /var/lib/postgresql/certs/server.crt
+  cp /etc/patroni/certs/server.key /var/lib/postgresql/certs/server.key
+  chown postgres:postgres /var/lib/postgresql/certs/server.crt /var/lib/postgresql/certs/server.key
+  chmod 644 /var/lib/postgresql/certs/server.crt
+  chmod 600 /var/lib/postgresql/certs/server.key
   SSL_BLOCK="        ssl: 'on'
-        ssl_cert_file: '/etc/patroni/certs/server.crt'
-        ssl_key_file: '/etc/patroni/certs/server.key'"
+        ssl_cert_file: '/var/lib/postgresql/certs/server.crt'
+        ssl_key_file: '/var/lib/postgresql/certs/server.key'"
 fi
 
 cat > "${CONFIG_FILE}" <<EOF
@@ -68,4 +74,6 @@ tags:
   nosync: false
 EOF
 
-exec patroni "${CONFIG_FILE}"
+chown -R postgres:postgres /var/lib/postgresql
+chown postgres:postgres "${CONFIG_FILE}"
+exec gosu postgres patroni "${CONFIG_FILE}"
