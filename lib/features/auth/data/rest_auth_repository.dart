@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/network/api_client.dart';
@@ -6,15 +8,28 @@ import 'auth_repository.dart';
 class RestAuthRepository implements AuthRepository {
   RestAuthRepository({
     required this.apiClient,
-    AuthRepository? fallback,
+    this._fallback,
     SharedPreferences? preferences,
-  }) : _fallback = fallback ?? DemoAuthRepository(),
-       _prefs = preferences;
+  }) : _prefs = preferences;
 
   static const _tokenKey = 'usus_jwt_token';
   final ApiClient apiClient;
-  final AuthRepository _fallback;
+  final AuthRepository? _fallback;
   final SharedPreferences? _prefs;
+
+  static const _profileKey = 'usus_session_profile';
+  AccountProfile? get savedProfile {
+    final raw = _prefs?.getString(_profileKey);
+    if (raw == null || apiClient.accessToken == null) return null;
+    final data = jsonDecode(raw) as Map;
+    if (data['base'] != apiClient.baseUrl) return null;
+    return AccountProfile(
+      data['first'],
+      data['last'],
+      data['email'],
+      data['address'],
+    );
+  }
 
   String _normalizedBaseUrl() =>
       apiClient.baseUrl.replaceFirst(RegExp(r'/+$'), '');
@@ -23,13 +38,25 @@ class RestAuthRepository implements AuthRepository {
   Future<void> logout() async {
     apiClient.setAccessToken(null);
     final prefs = _prefs ?? await SharedPreferences.getInstance();
+    await prefs.remove(_profileKey);
     await prefs.remove(_tokenKey);
   }
 
-  Future<void> _persistToken(String token) async {
+  Future<void> _persistToken(String token, AccountProfile profile) async {
     apiClient.setAccessToken(token);
     final prefs = _prefs ?? await SharedPreferences.getInstance();
+    await prefs.remove(_profileKey);
     await prefs.setString(_tokenKey, token);
+    await prefs.setString(
+      _profileKey,
+      jsonEncode({
+        'base': apiClient.baseUrl,
+        'first': profile.firstName,
+        'last': profile.lastName,
+        'email': profile.email,
+        'address': profile.address,
+      }),
+    );
   }
 
   @override
@@ -45,14 +72,15 @@ class RestAuthRepository implements AuthRepository {
         if (token == null || token.isEmpty) {
           throw const AuthFailure('La API no devolvió una sesión válida.');
         }
-        await _persistToken(token);
         final zona = response['zona'] as String? ?? 'Centro';
-        return AccountProfile(
+        final profile = AccountProfile(
           email.split('@').first,
           '',
           email.trim(),
           'Zona $zona, Aguascalientes',
         );
+        await _persistToken(token, profile);
+        return profile;
       }
       throw const AuthFailure('Respuesta inesperada del servidor.');
     } on ApiException catch (error) {
@@ -60,7 +88,9 @@ class RestAuthRepository implements AuthRepository {
         throw AuthFailure(error.message);
       }
       await logout();
-      return _fallback.login(email, password);
+      final fallback = _fallback;
+      if (fallback == null) throw AuthFailure(error.message);
+      return fallback.login(email, password);
     }
   }
 
@@ -88,7 +118,7 @@ class RestAuthRepository implements AuthRepository {
         if (token == null || token.isEmpty) {
           throw const AuthFailure('La API no devolvió una sesión válida.');
         }
-        await _persistToken(token);
+        await _persistToken(token, profile);
         return profile;
       }
       throw const AuthFailure('Respuesta inesperada al registrar.');
@@ -97,7 +127,9 @@ class RestAuthRepository implements AuthRepository {
         throw AuthFailure(error.message);
       }
       await logout();
-      return _fallback.register(profile, password);
+      final fallback = _fallback;
+      if (fallback == null) throw AuthFailure(error.message);
+      return fallback.register(profile, password);
     }
   }
 }

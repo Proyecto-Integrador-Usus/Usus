@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
@@ -33,3 +35,21 @@ app.include_router(photos_router)
 app.include_router(rentals_router)
 app.include_router(operations_router)
 app.include_router(analytics_router)
+
+# Solo la plantilla de ruta: nunca cabeceras, URL cruda, parámetros ni cuerpos.
+access_log = logging.getLogger("uvicorn.error.usus.access")
+
+
+@app.middleware("http")
+async def log_access(request: Request, call_next):
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        route = getattr(request.scope.get("route"), "path", "<sin ruta>")
+        event = "auth_denegada" if status_code in (401, 403) else "acceso"
+        access_log.info(
+            "%s metodo=%s ruta=%s estado=%d", event, request.method, route, status_code
+        )

@@ -38,7 +38,7 @@ class PostgresDatabase:
         except psycopg.Error as exc:
             if conn is not None:
                 conn.rollback()
-            raise DatabaseError(f"Error en base de datos PostgreSQL: {exc}") from exc
+            raise DatabaseError("Error al acceder a PostgreSQL") from exc
         finally:
             if conn is not None:
                 conn.close()

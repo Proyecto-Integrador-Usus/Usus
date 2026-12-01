@@ -54,3 +54,81 @@
 | Resultado | Se implementaron ambos procedimientos almacenados y se corrigió la copia de certificados TLS en `database/cluster/Dockerfile` y `entrypoint.sh` usando `gosu`. |
 | Verificación local | `CALL sp_registrar_renta_completa` y `CALL sp_finalizar_renta` ejecutados con éxito en `usus-postgres-dev`. En `docker-compose.cluster-local.yml` se verificó replicación síncrona (`lag: 0`), caída de `n2-centro`, promoción automática de `n1-norte` a `leader` (`timeline: 2`), `n3-sur` como `sync_standby` y reincorporación automática de `n2-centro` como `replica` en `streaming`. |
 | Commit relacionado | Pendiente de registrar en PR de `feature/db-procedure-and-cluster-test`. |
+
+## 1 de diciembre de 2026 · Rentas móviles y controles de seguridad
+
+Trabajo local en Linux Mint con OpenAI Codex. [Issue #41](https://github.com/Proyecto-Integrador-Usus/Usus/issues/41), rama `feature/rentas-moviles-seguridad`, basada en `main` después del PR #40.
+
+Flutter envía el carrito a `POST /api/v1/rentals/checkout`. PostgreSQL calcula el importe, reserva cada artículo por periodo y guarda sus pagos y envíos en una sola transacción. El envío a domicilio se cobra una vez por carrito. Cada línea tiene un folio de renta para el seguimiento, la reseña y los reportes. Un reintento del mismo checkout conserva los folios. La pantalla recupera el historial, pagos y envíos de la cuenta desde la API y guarda la última lectura para consultarla sin conexión. Una escritura necesita confirmación de FastAPI. El registro de un pago en este proyecto es de demostración y no ejecuta cargos bancarios.
+
+La API cifra los teléfonos de las cuentas nuevas con Fernet. Guarda el número cifrado en `usuario_privado.telefono_cifrado` y los cuatro últimos dígitos en `telefono`. La cuenta autenticada puede recuperar su teléfono en `GET /api/v1/auth/me/phone`. Por decisión del equipo se conservan los teléfonos anteriores. La clave está en el entorno local del backend. Se necesita la misma clave para abrir los datos de un respaldo. El registro de accesos usa método, plantilla de ruta, resultado HTTP y eventos de autenticación denegada.
+
+### Resultados locales
+
+| Verificación | Resultado |
+| --- | --- |
+| Flutter | Análisis sin observaciones y 15 pruebas aprobadas. La prueba del repositorio cubre reintento tras un corte, lectura de la caché al recrear el repositorio y separación entre cuentas. |
+| FastAPI y PostgreSQL 16 | 16 pruebas aprobadas, cobertura de 82.37 %. Se comprobó cifrado y lectura del teléfono propio, rollback por total incorrecto, dos periodos con un único cargo de envío, reintentos de checkout y reporte, permisos de pago y envío, recepción, devolución y reseña. La prueba revierte sus registros al terminar. |
+| Controles de código y dependencias | Ruff pasó. Bandit terminó sin hallazgos y pip-audit sin vulnerabilidades conocidas en el entorno instalado. |
+| Respaldos | Firma Ed25519 verificada sobre un pg_dump del esquema local. Una prueba adicional modificó el archivo después de firmarlo y comprobó que la verificación fallaba. |
+| Linux y Chrome | Ambas compilaciones release arrancaron y solicitaron el catálogo a FastAPI con HTTP 200. La prueba de Chrome usó el origen autorizado `http://localhost:8080`. |
+| Instalación limpia | El esquema completo se instaló en un PostgreSQL 16 Alpine vacío y el rol de la aplicación pudo leer la tabla de checkout. Se aplicaron las migraciones 003 a 007 en la base local. |
+| Android | APK y dispositivo físico pendientes por decisión del equipo. |
+
+### Reproducir la verificación
+
+Ejecutar desde la raíz del repositorio. Para un volumen existente, las migraciones se aplican juntas. Conservar el archivo `backend/.env` de la instalación.
+
+```bash
+docker compose -f database/docker-compose.yml up -d
+cat database/migrations/00{3,4,5,6,7}*.sql | docker exec -i usus-postgres-dev psql -X -1 -v ON_ERROR_STOP=1 -U postgres -d usus_db
+cd backend
+.venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/python -m app.services.phone_crypto init
+.venv/bin/ruff check app tests
+USUS_TEST_POSTGRES=1 .venv/bin/python -m pytest
+.venv/bin/bandit -r app
+.venv/bin/pip-audit --local --skip-editable
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Desde otra terminal, en la raíz, comprobar la API y los clientes. El servidor web sirve el resultado compilado en `http://localhost:8080`. Al abrir ese sitio en Chrome y al ejecutar el binario Linux debe aparecer en FastAPI un acceso `GET /api/v1/products` con estado 200.
+
+```bash
+curl -fsS http://127.0.0.1:8000/health
+flutter analyze --no-pub
+flutter test --no-pub --concurrency=2
+CMAKE_BUILD_PARALLEL_LEVEL=2 flutter build linux --no-pub
+./build/linux/x64/release/bundle/usus
+flutter build web --no-pub --no-wasm-dry-run --optimization-level=2 --no-web-resources-cdn
+python3 -m http.server 8080 --bind 127.0.0.1 --directory build/web
+```
+
+Cerrar la ventana Linux para continuar con la compilación web. Con el servidor web activo, abrir Chrome desde una tercera terminal.
+
+```bash
+google-chrome http://localhost:8080
+```
+
+Para demostrar la firma, ejecutar desde `backend/` y conservar la clave pública de confianza. El ejemplo usa un directorio privado nuevo y un dump del esquema.
+
+```bash
+umask 077
+firma_dir=$(mktemp -d)
+docker exec usus-postgres-dev pg_dump -U postgres -Fc --schema-only usus_db > "$firma_dir/esquema.dump"
+.venv/bin/python -m app.services.backup_signature keygen "$firma_dir/privada" "$firma_dir/publica"
+.venv/bin/python -m app.services.backup_signature sign "$firma_dir/privada" "$firma_dir/esquema.dump" "$firma_dir/esquema.sig"
+.venv/bin/python -m app.services.backup_signature verify "$firma_dir/publica" "$firma_dir/esquema.dump" "$firma_dir/esquema.sig"
+```
+
+Android queda pendiente por acuerdo con el equipo. Cuando estén instalados el JDK y el Android SDK y haya un dispositivo autorizado, ejecutar desde la raíz con FastAPI escuchando en el puerto 8000.
+
+```bash
+flutter doctor -v
+adb devices -l
+adb reverse tcp:8000 tcp:8000
+flutter build apk --release --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+En el teléfono, publicar una foto de cámara y otra de galería, probar denegar y conceder el permiso, confirmar una renta y volver a abrir la aplicación sin red para comprobar la lectura de SQLite.

@@ -74,3 +74,11 @@ def me(current_user: AuthenticatedUser = Depends(get_current_user)) -> dict:
         "role": current_user.role,
         "zona": current_user.zona,
     }
+
+
+@router.get("/me/phone")
+def my_phone(
+    user: AuthenticatedUser = Depends(get_current_user),
+    repo: UserRepository = Depends(get_user_repo),
+) -> dict:
+    return {"telefono": repo.own_phone(user.user_id)}

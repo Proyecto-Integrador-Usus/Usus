@@ -15,7 +15,7 @@ class RentalRepository:
                 """
                 SELECT precio_dia
                 FROM articulo
-                WHERE id_articulo = %s AND zona = %s
+                WHERE id_articulo = %s AND zona = %s FOR UPDATE
                 """,
                 (data.id_articulo, data.zona),
             )
@@ -65,19 +65,22 @@ class RentalRepository:
             return [RentalOut(**row) for row in cur.fetchall()]
 
     def update_status(
-        self, rental_id: int, zona: str, data: RentalStatusUpdate
+        self, user, rental_id: int, zona: str, data: RentalStatusUpdate
     ) -> RentalOut:
         with self._db.transaction() as cur:
             cur.execute(
                 """
-                UPDATE renta
+                UPDATE renta r
                 SET estado = %s
                 WHERE id_renta = %s AND zona = %s
+                  AND (%s = 'administrador' OR EXISTS (
+                    SELECT 1 FROM articulo a WHERE a.id_articulo = r.id_articulo
+                    AND a.zona = r.zona AND a.id_propietario = %s))
                 RETURNING id_renta, id_usuario, id_articulo, zona, fecha_inicio,
                           fecha_fin, precio_dia_pactado, monto_total,
                           estado, fecha_registro
                 """,
-                (data.estado, rental_id, zona),
+                (data.estado, rental_id, zona, user.role, user.user_id),
             )
             row = cur.fetchone()
             if row is None:

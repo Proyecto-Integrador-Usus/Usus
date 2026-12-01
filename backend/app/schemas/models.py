@@ -1,5 +1,7 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -109,7 +111,27 @@ class ReviewCreate(BaseModel):
 
 
 class ReportCreate(BaseModel):
+    solicitud: UUID | None = None
     id_renta: int
     zona: ZonaType
     tipo: Literal["dano_articulo", "retraso_entrega", "cobro_indebido", "otro"]
     descripcion: str = Field(min_length=5)
+
+
+class CheckoutLine(RentalCreate):
+    cantidad: int = Field(ge=1, le=999)
+
+
+class CheckoutRequest(BaseModel):
+    solicitud: UUID
+    items: list[CheckoutLine] = Field(min_length=1, max_length=100)
+    metodo_pago: Literal["tarjeta", "spei", "efectivo", "oxxo"]
+    tipo_envio: Literal["domicilio", "recoleccion_sucursal"]
+    direccion: str = Field(min_length=5, max_length=500)
+    zona_entrega: ZonaType = "Centro"
+    instrucciones: str = Field(default="", max_length=1000)
+    total: Decimal = Field(gt=0)
+
+
+class ShipmentTransition(BaseModel):
+    estado: Literal["en_camino", "entregado", "finalizada"]

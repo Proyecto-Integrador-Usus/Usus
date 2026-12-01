@@ -7,9 +7,9 @@ class CartItem {
   const CartItem({
     required this.product,
     this.quantity = 1,
-    int days = 1,
+    this._days = 1,
     this.period,
-  }) : _days = days;
+  });
 
   final RentalProduct product;
   final int quantity;

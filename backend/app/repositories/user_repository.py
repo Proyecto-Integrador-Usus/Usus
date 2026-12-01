@@ -1,6 +1,7 @@
 from app.core.exceptions import NotFoundError
 from app.db.postgres import PostgresDatabase
 from app.schemas.models import RegisterRequest
+from app.services.phone_crypto import phone_cipher
 
 
 class UserRepository:
@@ -28,16 +29,18 @@ class UserRepository:
             cur.execute(
                 """
                 INSERT INTO usuario_privado (
-                    id_usuario, correo, telefono, direccion, contrasena_hash
+                    id_usuario, correo, telefono, direccion, contrasena_hash,
+                    telefono_cifrado
                 )
-                VALUES (%s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s)
                 """,
                 (
                     pub["id_usuario"],
                     data.correo,
-                    data.telefono,
+                    data.telefono.strip()[-4:],
                     data.direccion,
                     password_hash,
+                    phone_cipher().encrypt(data.telefono.strip().encode()),
                 ),
             )
             return {
@@ -61,3 +64,17 @@ class UserRepository:
                 (normalized,),
             )
             return cur.fetchone()
+
+    def own_phone(self, user_id: int) -> str:
+        with self._db.transaction() as cur:
+            cur.execute(
+                "SELECT telefono, telefono_cifrado FROM usuario_privado "
+                "WHERE id_usuario=%s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+        if not row:
+            raise NotFoundError("Usuario desconocido")
+        if row["telefono_cifrado"] is None:
+            return row["telefono"]
+        return phone_cipher().decrypt(bytes(row["telefono_cifrado"])).decode()

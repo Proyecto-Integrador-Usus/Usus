@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -19,7 +19,10 @@ class LocalCatalogStore {
   Database? _db;
 
   bool get _supportsSqflite =>
-      !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   Future<Database> _openDatabase() async {
     if (_db != null) return _db!;
@@ -27,8 +30,12 @@ class LocalCatalogStore {
     final fullPath = p.join(dbPath, 'usus_local.db');
     _db = await openDatabase(
       fullPath,
-      version: 1,
+      version: 2,
+      onUpgrade: (db, old, _) async {
+        if (old < 2) await _createAccountCache(db);
+      },
       onCreate: (db, version) async {
+        await _createAccountCache(db);
         await db.execute('''
           CREATE TABLE cached_products (
             id TEXT PRIMARY KEY,
@@ -41,6 +48,37 @@ class LocalCatalogStore {
     return _db!;
   }
 
+  static Future<void> _createAccountCache(Database db) => db.execute(
+    'CREATE TABLE account_cache (name TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  );
+
+  Future<String?> readAccountData(String key) async {
+    if (_supportsSqflite) {
+      final rows = await (await _openDatabase()).query(
+        'account_cache',
+        columns: ['value'],
+        where: 'name = ?',
+        whereArgs: [key],
+      );
+      return rows.isEmpty ? null : rows.single['value'] as String;
+    }
+    return (_prefs ?? await SharedPreferences.getInstance()).getString(key);
+  }
+
+  Future<void> writeAccountData(String key, String value) async {
+    if (_supportsSqflite) {
+      await (await _openDatabase()).insert('account_cache', {
+        'name': key,
+        'value': value,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    } else {
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      if (!await prefs.setString(key, value)) {
+        throw StateError('No se pudo guardar la información local.');
+      }
+    }
+  }
+
   Future<void> saveProducts(List<RentalProduct> products) async {
     if (_supportsSqflite) {
       final db = await _openDatabase();
@@ -48,15 +86,11 @@ class LocalCatalogStore {
       await db.transaction((txn) async {
         await txn.delete('cached_products');
         for (final product in products) {
-          await txn.insert(
-            'cached_products',
-            {
-              'id': product.id,
-              'payload_json': jsonEncode(product.toJson()),
-              'updated_at': now,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          await txn.insert('cached_products', {
+            'id': product.id,
+            'payload_json': jsonEncode(product.toJson()),
+            'updated_at': now,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       });
       return;
@@ -70,7 +104,10 @@ class LocalCatalogStore {
   Future<List<RentalProduct>> loadProducts() async {
     if (_supportsSqflite) {
       final db = await _openDatabase();
-      final rows = await db.query('cached_products', orderBy: 'updated_at DESC');
+      final rows = await db.query(
+        'cached_products',
+        orderBy: 'updated_at DESC',
+      );
       return rows
           .map((r) => jsonDecode(r['payload_json'] as String))
           .whereType<Map<String, dynamic>>()
