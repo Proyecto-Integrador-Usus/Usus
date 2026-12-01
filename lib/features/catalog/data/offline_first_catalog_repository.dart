@@ -42,7 +42,14 @@ class OfflineFirstCatalogRepository extends CatalogRepository {
 
   @override
   Future<RentalProduct> addProduct(RentalProduct product) async {
-    final created = await remote.addProduct(product);
+    return _cacheSaved(await remote.addProduct(product));
+  }
+
+  @override
+  Future<RentalProduct> editProduct(String accountEmail, RentalProduct product) async =>
+      _cacheSaved(await remote.editProduct(accountEmail, product));
+
+  Future<RentalProduct> _cacheSaved(RentalProduct created) async {
     try {
       final current = await localStore.loadProducts();
       await localStore.saveProducts([

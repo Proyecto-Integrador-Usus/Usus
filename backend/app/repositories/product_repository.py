@@ -97,7 +97,28 @@ class ProductRepository:
         return bytes(row["contenido"])
 
     def create_product(self, owner_id: int, data: ProductCreate) -> ProductOut:
+        return self.save_product(owner_id, data)
+
+    def save_product(
+        self, owner_id: int, data: ProductCreate, product_id: int | None = None
+    ) -> ProductOut:
         with self._db.transaction() as cur:
+            existing = None
+            existing_photos = set()
+            if product_id is not None:
+                cur.execute(
+                    "SELECT zona, ubicacion, disponible, es_popular, "
+                    "image_url, image_urls, "
+                    "fn_promedio_calificacion(id_articulo) AS rating FROM articulo "
+                    "WHERE id_articulo = %s AND id_propietario = %s FOR UPDATE",
+                    (product_id, owner_id),
+                )
+                existing = cur.fetchone()
+                if existing is None:
+                    raise NotFoundError("Publicación no encontrada")
+                existing_photos.update(existing["image_urls"] or [])
+                existing_photos.add(existing["image_url"])
+
             cur.execute(
                 "SELECT id_categoria, slug FROM categoria WHERE slug = %s",
                 (data.category.lower(),),
@@ -107,7 +128,10 @@ class ProductRepository:
                 raise NotFoundError(f"Categoría no válida: {data.category}")
 
             sources = data.image_urls or ([data.image_url] if data.image_url else [])
-            gallery = [store_photo(cur, source) for source in sources]
+            gallery = [
+                src if src in existing_photos else store_photo(cur, src)
+                for src in sources
+            ]
             if data.image_url and data.image_url not in sources:
                 cover = store_photo(cur, data.image_url)
             elif data.image_url:
@@ -115,47 +139,69 @@ class ProductRepository:
             else:
                 cover = gallery[0] if gallery else ""
 
-            cur.execute(
-                """
-                INSERT INTO articulo (
-                    id_propietario, id_categoria, zona, ubicacion, nombre,
-                    descripcion, precio_dia, deposito, estado, disponible,
-                    es_popular, image_url, image_urls
+            if existing is not None:
+                cur.execute(
+                    "UPDATE articulo SET nombre=%s, descripcion=%s, precio_dia=%s, "
+                    "deposito=%s, id_categoria=%s, estado=%s, "
+                    "image_url=%s, image_urls=%s "
+                    "WHERE id_articulo=%s AND zona=%s AND id_propietario=%s",
+                    (
+                        data.name,
+                        data.description,
+                        data.price_per_day,
+                        data.deposit,
+                        cat["id_categoria"],
+                        data.condition,
+                        cover,
+                        gallery,
+                        product_id,
+                        existing["zona"],
+                        owner_id,
+                    ),
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING id_articulo
-                """,
-                (
-                    owner_id,
-                    cat["id_categoria"],
-                    data.zona,
-                    data.location,
-                    data.name,
-                    data.description,
-                    data.price_per_day,
-                    data.deposit,
-                    data.condition,
-                    data.is_available,
-                    data.is_popular,
-                    cover,
-                    gallery,
-                ),
-            )
-            new_id = cur.fetchone()["id_articulo"]
+                new_id = product_id
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO articulo (
+                        id_propietario, id_categoria, zona, ubicacion, nombre,
+                        descripcion, precio_dia, deposito, estado, disponible,
+                        es_popular, image_url, image_urls
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id_articulo
+                    """,
+                    (
+                        owner_id,
+                        cat["id_categoria"],
+                        data.zona,
+                        data.location,
+                        data.name,
+                        data.description,
+                        data.price_per_day,
+                        data.deposit,
+                        data.condition,
+                        data.is_available,
+                        data.is_popular,
+                        cover,
+                        gallery,
+                    ),
+                )
+                new_id = cur.fetchone()["id_articulo"]
 
         return ProductOut(
             id=str(new_id),
             name=data.name,
             category=cat["slug"],
             price_per_day=data.price_per_day,
-            location=data.location,
-            zona=data.zona,
-            rating=0.0,
+            location=existing["ubicacion"] if existing else data.location,
+            zona=existing["zona"] if existing else data.zona,
+            rating=float(existing["rating"] or 0) if existing else 0.0,
             image_url=cover,
             image_urls=gallery,
-            is_popular=data.is_popular,
+            is_popular=existing["es_popular"] if existing else data.is_popular,
             description=data.description,
             deposit=data.deposit,
             condition=data.condition,
-            is_available=data.is_available,
+            is_available=existing["disponible"] if existing else data.is_available,
         )

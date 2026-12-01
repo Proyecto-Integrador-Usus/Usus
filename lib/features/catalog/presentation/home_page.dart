@@ -159,6 +159,15 @@ class _HomePageState extends State<HomePage> {
           account: account,
           settings: widget.settings,
           rentals: _rentals,
+          onEdit: (product) async {
+            final result = await Navigator.of(context).push<RentalProduct>(
+              MaterialPageRoute(builder: (_) => PublishProductPage(
+                account: account, repository: widget.repository, original: product,
+              )),
+            );
+            if (mounted && result != null) await _loadProducts(published: result);
+            return result != null;
+          },
           loadMyProducts: () => widget.repository.getMyProducts(account.email),
           products: _products,
           favorites: _favorites,

@@ -94,6 +94,18 @@ void main() {
         expect(find.textContaining('No disponible'), findsOneWidget);
         expect(find.text('Escalera ajena'), findsNothing);
 
+        await tap(find.text('Editar'));
+        expect(find.text('Editar publicación'), findsOneWidget);
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(1), 'Escalera actualizada');
+        await tester.enterText(fields.at(3), '225');
+        await tap(find.text('Guardar cambios'));
+        expect(find.text('Escalera actualizada'), findsOneWidget);
+        final mine = await catalog.getMyProducts('ana@example.org');
+        expect(mine.single.id, 'own');
+        expect(mine.single.pricePerDay, 225);
+        expect(mine.single.isAvailable, isFalse);
+
         await section('Ayuda');
         await tap(
           find.widgetWithText(

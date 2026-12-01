@@ -14,10 +14,12 @@ class PublishProductPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.account,
+    this.original,
   });
 
   final CatalogRepository repository;
   final AccountProfile account;
+  final RentalProduct? original;
 
   @override
   State<PublishProductPage> createState() => _PublishProductPageState();
@@ -43,6 +45,26 @@ class _PublishProductPageState extends State<PublishProductPage> {
   String? _imageError;
   String? _submitError;
   final List<String> _imageUrls = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final product = widget.original;
+    if (product == null) return;
+    _name.text = product.name;
+    _description.text = product.description;
+    _price.text = product.pricePerDay.toString();
+    _deposit.text = product.deposit.toString();
+    _location.text = product.location;
+    _condition = product.condition;
+    _category = product.category;
+    _isAvailable = product.isAvailable;
+    _imageUrls.addAll(product.gallery);
+    if (product.imageUrl.isNotEmpty) {
+      _imageUrls.remove(product.imageUrl);
+      _imageUrls.insert(0, product.imageUrl);
+    }
+  }
 
   static const _conditions = [
     'Nuevo',
@@ -204,12 +226,13 @@ class _PublishProductPageState extends State<PublishProductPage> {
     final pricePerDay = double.parse(_price.text.trim());
     final deposit = double.tryParse(_deposit.text.trim()) ?? 0;
     final newProduct = RentalProduct(
-      id: 'p-${DateTime.now().millisecondsSinceEpoch}',
+      id: widget.original?.id ?? 'p-${DateTime.now().millisecondsSinceEpoch}',
       name: _name.text.trim(),
       category: _category,
       pricePerDay: pricePerDay,
       location: _location.text.trim(),
-      rating: 5.0,
+      rating: widget.original?.rating ?? 5.0,
+      isPopular: widget.original?.isPopular ?? false,
       imageUrl: _imageUrls.isNotEmpty ? _imageUrls.first : '',
       imageIcon: _category.icon,
       description: _description.text.trim(),
@@ -220,7 +243,8 @@ class _PublishProductPageState extends State<PublishProductPage> {
     );
 
     try {
-      final created = await widget.repository.publishFor(
+      final save = widget.original == null ? widget.repository.publishFor : widget.repository.editProduct;
+      final created = await save(
         widget.account.email,
         newProduct,
       );
@@ -254,8 +278,8 @@ class _PublishProductPageState extends State<PublishProductPage> {
         foregroundColor: AppColors.white,
         elevation: 0,
         titleSpacing: 0,
-        title: const Text(
-          'Publicar artículo en renta',
+        title: Text(
+          widget.original == null ? 'Publicar artículo en renta' : 'Editar publicación',
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
         ),
         actions: [
@@ -300,6 +324,7 @@ class _PublishProductPageState extends State<PublishProductPage> {
           );
 
           final detailsCard = _FormDetailsCard(
+            editing: widget.original != null,
             categories: categories,
             selectedCategory: _category,
             selectedCondition: _condition,
@@ -690,7 +715,9 @@ class _ListingPreviewCard extends StatelessWidget {
 }
 
 class _FormDetailsCard extends StatelessWidget {
+  final bool editing;
   const _FormDetailsCard({
+    required this.editing,
     required this.categories,
     required this.selectedCategory,
     required this.selectedCondition,
@@ -774,7 +801,8 @@ class _FormDetailsCard extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<RentalCategory>(
-              initialValue: selectedCategory,
+              initialValue: categories.contains(selectedCategory) ? selectedCategory : null,
+              validator: (value) => value == null ? 'Selecciona una categoría.' : null,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Categoría'),
               items: [
@@ -896,7 +924,7 @@ class _FormDetailsCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final zone in zones)
+                for (final zone in editing ? const <String>[] : zones)
                   ActionChip(
                     label: Text(zone.replaceAll(', Aguascalientes', '')),
                     onPressed: () => onZoneSelected(zone),
@@ -906,6 +934,7 @@ class _FormDetailsCard extends StatelessWidget {
             const SizedBox(height: 10),
             TextFormField(
               controller: locationController,
+              readOnly: editing,
               decoration: const InputDecoration(
                 labelText: 'Ubicación o zona',
                 hintText: 'Ej. Zona Centro, Aguascalientes',
@@ -926,7 +955,7 @@ class _FormDetailsCard extends StatelessWidget {
                 'Si lo desactivas, quedará guardado pero oculto para rentas.',
                 style: TextStyle(fontSize: 12, color: context.colors.onSurfaceVariant),
               ),
-              onChanged: onAvailableChanged,
+              onChanged: editing ? null : onAvailableChanged,
             ),
             if (submitError != null) ...[
               const SizedBox(height: 8),
@@ -946,7 +975,7 @@ class _FormDetailsCard extends StatelessWidget {
               ),
               icon: const Icon(Icons.publish_rounded, size: 19),
               label: Text(
-                submitting ? 'Publicando…' : 'Publicar artículo',
+                editing ? (submitting ? 'Guardando…' : 'Guardar cambios') : (submitting ? 'Publicando…' : 'Publicar artículo'),
               ),
             ),
           ],

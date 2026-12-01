@@ -50,7 +50,13 @@ class RestCatalogRepository extends CatalogRepository {
   }
 
   @override
-  Future<RentalProduct> addProduct(RentalProduct product) async {
+  Future<RentalProduct> editProduct(String accountEmail, RentalProduct product) =>
+      _save(product, 'products/${product.id}/edit');
+
+  @override
+  Future<RentalProduct> addProduct(RentalProduct product) => _save(product, 'products');
+
+  Future<RentalProduct> _save(RentalProduct product, String path) async {
     final post = postJson;
     if (post == null) {
       throw UnimplementedError(
@@ -62,7 +68,7 @@ class RestCatalogRepository extends CatalogRepository {
     // La primera foto de la galería es la portada. Enviar sus bytes una sola vez.
     if (product.imageUrl.startsWith('data:')) body['image_url'] = '';
     final response = await post(
-      Uri.parse('$normalizedBaseUrl/products'),
+      Uri.parse('$normalizedBaseUrl/$path'),
       body,
     );
     final decoded = response is String ? jsonDecode(response) : response;
