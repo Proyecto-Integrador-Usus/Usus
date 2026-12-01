@@ -24,6 +24,16 @@ class DemoCatalogRepository extends CatalogRepository {
   }
 
   @override
+  Future<void> deleteProduct(String accountEmail, String id) async {
+    final mine = _byOwner[accountEmail.trim().toLowerCase()];
+    if (mine == null || !mine.any((product) => product.id == id)) {
+      throw StateError('Publicación no encontrada');
+    }
+    mine.removeWhere((product) => product.id == id);
+    _products.removeWhere((product) => product.id == id);
+  }
+
+  @override
   Future<RentalProduct> editProduct(String accountEmail, RentalProduct product) async {
     final mine = _byOwner[accountEmail.trim().toLowerCase()];
     final index = mine?.indexWhere((item) => item.id == product.id) ?? -1;

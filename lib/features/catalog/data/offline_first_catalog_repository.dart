@@ -46,6 +46,17 @@ class OfflineFirstCatalogRepository extends CatalogRepository {
   }
 
   @override
+  Future<void> deleteProduct(String accountEmail, String id) async {
+    await remote.deleteProduct(accountEmail, id);
+    try {
+      final current = await localStore.loadProducts();
+      await localStore.saveProducts(current.where((item) => item.id != id).toList());
+    } catch (error) {
+      debugPrint('Error actualizando caché local: $error');
+    }
+  }
+
+  @override
   Future<RentalProduct> editProduct(String accountEmail, RentalProduct product) async =>
       _cacheSaved(await remote.editProduct(accountEmail, product));
 

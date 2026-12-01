@@ -258,5 +258,6 @@ def test_edit_requires_owned_product_before_saving_images():
         ProductRepository(db).save_product(2, payload, product_id=17)
     query, params = cursor.execute.call_args.args
     assert cursor.execute.call_count == 1
-    assert "id_articulo = %s AND id_propietario = %s FOR UPDATE" in query
+    assert "id_articulo = %s AND id_propietario = %s" in query
+    assert "eliminado_en IS NULL FOR UPDATE" in query
     assert params == (17, 2)

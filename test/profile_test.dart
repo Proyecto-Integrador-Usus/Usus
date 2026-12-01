@@ -99,12 +99,19 @@ void main() {
         final fields = find.byType(TextFormField);
         await tester.enterText(fields.at(1), 'Escalera actualizada');
         await tester.enterText(fields.at(3), '225');
+        await tap(find.byType(SwitchListTile));
         await tap(find.text('Guardar cambios'));
         expect(find.text('Escalera actualizada'), findsOneWidget);
         final mine = await catalog.getMyProducts('ana@example.org');
         expect(mine.single.id, 'own');
         expect(mine.single.pricePerDay, 225);
-        expect(mine.single.isAvailable, isFalse);
+        expect(mine.single.isAvailable, isTrue);
+        await tap(find.text('Eliminar'));
+        await tap(find.text('Cancelar'));
+        expect(find.text('Escalera actualizada'), findsOneWidget);
+        await tap(find.text('Eliminar'));
+        await tap(find.text('Confirmar eliminación'));
+        expect(find.text('Aún no tienes publicaciones'), findsOneWidget);
 
         await section('Ayuda');
         await tap(

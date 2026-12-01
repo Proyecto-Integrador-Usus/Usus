@@ -159,6 +159,15 @@ class _HomePageState extends State<HomePage> {
           account: account,
           settings: widget.settings,
           rentals: _rentals,
+          onDelete: (product) async {
+            await widget.repository.deleteProduct(account.email, product.id);
+            if (mounted) {
+              setState(() {
+                _products = _products.where((item) => item.id != product.id).toList();
+                _favorites.remove(product.id);
+              });
+            }
+          },
           onEdit: (product) async {
             final result = await Navigator.of(context).push<RentalProduct>(
               MaterialPageRoute(builder: (_) => PublishProductPage(

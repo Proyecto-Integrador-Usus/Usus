@@ -51,6 +51,11 @@ class ApiClient {
     }
   }
 
+  Future<void> deleteJson(Uri uri) async {
+    final response = await _client.delete(uri, headers: _headers()).timeout(timeout);
+    _decodeResponse(response);
+  }
+
   Future<Object?> postJson(Uri uri, Map<String, dynamic> body) async {
     try {
       final response = await _client

@@ -50,6 +50,16 @@ def edit_product(
     return repo.save_product(current_user.user_id, payload, product_id=product_id)
 
 
+@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product(
+    product_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    repo: ProductRepository = Depends(get_product_repo),
+) -> Response:
+    repo.delete_product(current_user.user_id, product_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 photos_router = APIRouter(prefix="/api/v1/product-images", tags=["Catálogo"])
 
 

@@ -948,14 +948,14 @@ class _FormDetailsCard extends StatelessWidget {
               activeThumbColor: AppColors.mustard,
               contentPadding: EdgeInsets.zero,
               title: const Text(
-                'Disponible para rentar de inmediato',
+                'Visible en el catálogo',
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
                 'Si lo desactivas, quedará guardado pero oculto para rentas.',
                 style: TextStyle(fontSize: 12, color: context.colors.onSurfaceVariant),
               ),
-              onChanged: editing ? null : onAvailableChanged,
+              onChanged: submitting ? null : onAvailableChanged,
             ),
             if (submitError != null) ...[
               const SizedBox(height: 8),

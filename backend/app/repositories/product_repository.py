@@ -24,6 +24,9 @@ class ProductRepository:
         if owner_id is not None:
             clauses.append("a.id_propietario = %s")
             params.append(owner_id)
+        else:
+            clauses.append("a.disponible")
+        clauses.append("a.eliminado_en IS NULL")
         if category and category != "all":
             clauses.append("c.slug = %s")
             params.append(category.lower())
@@ -85,6 +88,17 @@ class ProductRepository:
             for row in rows
         ]
 
+    def delete_product(self, owner_id: int, product_id: int) -> None:
+        with self._db.transaction() as cur:
+            cur.execute(
+                "UPDATE articulo SET eliminado_en = CURRENT_TIMESTAMP, "
+                "disponible = FALSE WHERE id_articulo = %s AND id_propietario = %s "
+                "AND eliminado_en IS NULL",
+                (product_id, owner_id),
+            )
+            if cur.rowcount == 0:
+                raise NotFoundError("Publicación no encontrada")
+
     def get_photo(self, digest: str) -> bytes:
         with self._db.transaction() as cur:
             cur.execute(
@@ -110,7 +124,8 @@ class ProductRepository:
                     "SELECT zona, ubicacion, disponible, es_popular, "
                     "image_url, image_urls, "
                     "fn_promedio_calificacion(id_articulo) AS rating FROM articulo "
-                    "WHERE id_articulo = %s AND id_propietario = %s FOR UPDATE",
+                    "WHERE id_articulo = %s AND id_propietario = %s "
+                    "AND eliminado_en IS NULL FOR UPDATE",
                     (product_id, owner_id),
                 )
                 existing = cur.fetchone()
@@ -143,7 +158,7 @@ class ProductRepository:
                 cur.execute(
                     "UPDATE articulo SET nombre=%s, descripcion=%s, precio_dia=%s, "
                     "deposito=%s, id_categoria=%s, estado=%s, "
-                    "image_url=%s, image_urls=%s "
+                    "image_url=%s, image_urls=%s, disponible=%s "
                     "WHERE id_articulo=%s AND zona=%s AND id_propietario=%s",
                     (
                         data.name,
@@ -154,6 +169,7 @@ class ProductRepository:
                         data.condition,
                         cover,
                         gallery,
+                        data.is_available,
                         product_id,
                         existing["zona"],
                         owner_id,
@@ -203,5 +219,5 @@ class ProductRepository:
             description=data.description,
             deposit=data.deposit,
             condition=data.condition,
-            is_available=existing["disponible"] if existing else data.is_available,
+            is_available=data.is_available,
         )
