@@ -557,7 +557,8 @@ INSERT INTO categoria (slug, nombre, descripcion) VALUES
     ('plumbing', 'Plomería', 'Bombas, llaves stilson, termofusoras y equipo hidráulico'),
     ('gardening', 'Jardinería', 'Podadoras, desbrozadoras y herramientas de jardín'),
     ('audio', 'Audio y video', 'Bocinas, micrófonos, proyectores e iluminación'),
-    ('tools', 'Herramientas', 'Taladros, rotomartillos, plantas de luz y compresores')
+    ('tools', 'Herramientas', 'Taladros, rotomartillos, plantas de luz y compresores'),
+    ('other', 'Otros', 'Artículos generales que no encajan en otras categorías')
 ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO directorio_fragmentos (

@@ -7,7 +7,8 @@ enum RentalCategory {
   plumbing('Plomería', Icons.plumbing_outlined),
   gardening('Jardinería', Icons.yard_outlined),
   audio('Audio y video', Icons.speaker_outlined),
-  tools('Herramientas', Icons.handyman_outlined);
+  tools('Herramientas', Icons.handyman_outlined),
+  other('Otros', Icons.category_outlined);
 
   const RentalCategory(this.label, this.icon);
   final String label;
@@ -62,6 +63,7 @@ class RentalProduct {
       'gardening' || 'jardineria' || 'jardinería' => RentalCategory.gardening,
       'audio' || 'audio_video' => RentalCategory.audio,
       'tools' || 'herramientas' => RentalCategory.tools,
+      'other' || 'otros' => RentalCategory.other,
       _ => RentalCategory.all,
     };
     final id = json['id'];
