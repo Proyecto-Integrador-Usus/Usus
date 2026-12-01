@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../cart/data/cart_controller.dart';
 import '../../catalog/domain/rental_product.dart';
+import '../../catalog/presentation/product_photo.dart';
 import '../../rentals/data/rentals_controller.dart';
 import '../../rentals/presentation/shipment_tracking_page.dart';
 
@@ -36,6 +37,8 @@ class ProfilePage extends StatefulWidget {
     required this.rentals,
     required this.products,
     required this.loadMyProducts,
+    required this.onEdit,
+    required this.onDelete,
     required this.favorites,
     required this.onRemoveFavorite,
     required this.onOpenProduct,
@@ -48,6 +51,8 @@ class ProfilePage extends StatefulWidget {
   final RentalsController rentals;
   final List<RentalProduct> products;
   final Future<List<RentalProduct>> Function() loadMyProducts;
+  final Future<bool> Function(RentalProduct) onEdit;
+  final Future<void> Function(RentalProduct) onDelete;
   final Set<String> favorites;
   final ValueChanged<RentalProduct> onRemoveFavorite;
   final ValueChanged<RentalProduct> onOpenProduct;
@@ -202,6 +207,37 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  bool _deleting = false;
+
+  Future<void> _confirmDelete(RentalProduct product) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Eliminar publicación?'),
+        content: Text('Se eliminará «${product.name}». Las rentas ya registradas se conservan.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar eliminación')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _deleting) return;
+    setState(() => _deleting = true);
+    try {
+      await widget.onDelete(product);
+      if (!mounted) return;
+      _listings = widget.loadMyProducts();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publicación eliminada')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo eliminar la publicación. Intenta de nuevo.')),
+      );
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
   Widget _sectionBody(BuildContext context) {
     final account = widget.account;
     final orders = widget.rentals.orders;
@@ -311,17 +347,68 @@ class _ProfilePageState extends State<ProfilePage> {
                 'Los artículos que publiques aparecerán aquí.',
               );
             }
-            return _Panel(
-              children: [
-                for (final product in products)
-                  ListTile(
-                    leading: Icon(product.category.icon),
-                    title: Text(product.name),
-                    subtitle: Text(
-                      "${pesos(product.pricePerDay)} por día · ${product.isAvailable ? 'Disponible' : 'No disponible'}",
-                    ),
-                  ),
-              ],
+            return LayoutBuilder(
+              builder: (context, bounds) {
+                final columns = bounds.maxWidth >= 580 ? 2 : 1;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final product in products)
+                      SizedBox(
+                        width: (bounds.maxWidth - 12 * (columns - 1)) / columns,
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                height: 140,
+                                child: ProductPhoto(
+                                  product.imageUrl,
+                                  placeholder: Center(
+                                    child: Icon(product.imageIcon, size: 40),
+                                  ),
+                                ),
+                              ),
+                              ListTile(
+                                title: Text(product.name),
+                                subtitle: Text(
+                                  "${pesos(product.pricePerDay)} por día · ${product.isAvailable ? 'Disponible' : 'No disponible'}\n${product.location}",
+                                ),
+                              ),
+                              Wrap(
+                                alignment: WrapAlignment.end,
+                                children: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        widget.onOpenProduct(product),
+                                    child: const Text('Ver publicación'),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: _deleting ? null : () => _confirmDelete(product),
+                                    icon: const Icon(Icons.delete_outline),
+                                    label: const Text('Eliminar'),
+                                  ),
+                                  TextButton.icon(
+                                    icon: const Icon(Icons.edit_outlined),
+                                    label: const Text('Editar'),
+                                    onPressed: () async {
+                                      if (await widget.onEdit(product) &&
+                                          mounted) {
+                                        _select(_Section.listings);
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             );
           },
         );

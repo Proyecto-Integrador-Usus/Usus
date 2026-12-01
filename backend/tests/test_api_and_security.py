@@ -11,11 +11,11 @@ from app.api.deps import (
     get_user_repo,
 )
 from app.core.config import Settings, get_settings
-from app.core.exceptions import ConflictError
+from app.core.exceptions import ConflictError, NotFoundError
 from app.core.security import AuthenticatedUser, PasswordService, TokenService
 from app.main import app
 from app.repositories.product_repository import ProductRepository
-from app.schemas.models import ProductOut, RentalOut
+from app.schemas.models import ProductCreate, ProductOut, RentalOut
 
 
 class FakeUserRepo:
@@ -247,3 +247,17 @@ async def test_rentals_and_conflict_handler(override_deps) -> None:
             },
         )
         assert conflict.status_code == 409
+
+
+def test_edit_requires_owned_product_before_saving_images():
+    db = MagicMock()
+    cursor = db.transaction.return_value.__enter__.return_value
+    cursor.fetchone.return_value = None
+    payload = ProductCreate(name="Escalera", price_per_day=200, location="Centro")
+    with pytest.raises(NotFoundError):
+        ProductRepository(db).save_product(2, payload, product_id=17)
+    query, params = cursor.execute.call_args.args
+    assert cursor.execute.call_count == 1
+    assert "id_articulo = %s AND id_propietario = %s" in query
+    assert "eliminado_en IS NULL FOR UPDATE" in query
+    assert params == (17, 2)

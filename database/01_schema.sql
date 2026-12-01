@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS articulo (
     deposito       NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (deposito >= 0),
     estado         VARCHAR(40) NOT NULL DEFAULT 'Buen estado',
     disponible     BOOLEAN NOT NULL DEFAULT TRUE,
+    eliminado_en   TIMESTAMPTZ,
     es_popular     BOOLEAN NOT NULL DEFAULT FALSE,
     image_url      TEXT NOT NULL DEFAULT '',
     image_urls     TEXT[] NOT NULL DEFAULT '{}',

@@ -9,5 +9,9 @@ abstract class CatalogRepository {
   Future<RentalProduct> publishFor(String accountEmail, RentalProduct product) =>
       addProduct(product);
 
+  Future<void> deleteProduct(String accountEmail, String id);
+
+  Future<RentalProduct> editProduct(String accountEmail, RentalProduct product);
+
   Future<RentalProduct> addProduct(RentalProduct product);
 }

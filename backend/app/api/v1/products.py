@@ -38,6 +38,28 @@ def create_product(
     return repo.create_product(owner_id=current_user.user_id, data=payload)
 
 
+@router.post("/{product_id}/edit", response_model=ProductOut)
+def edit_product(
+    product_id: int,
+    payload: ProductCreate,
+    current_user: AuthenticatedUser = Depends(
+        require_roles("arrendador", "administrador")
+    ),
+    repo: ProductRepository = Depends(get_product_repo),
+) -> ProductOut:
+    return repo.save_product(current_user.user_id, payload, product_id=product_id)
+
+
+@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product(
+    product_id: int,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    repo: ProductRepository = Depends(get_product_repo),
+) -> Response:
+    repo.delete_product(current_user.user_id, product_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 photos_router = APIRouter(prefix="/api/v1/product-images", tags=["Catálogo"])
 
 

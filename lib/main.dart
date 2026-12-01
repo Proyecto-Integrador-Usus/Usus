@@ -28,6 +28,7 @@ Future<void> main() async {
     remote: RestCatalogRepository(
       baseUrl: CatalogApiConfig.baseUrl,
       getJson: apiClient.getJson,
+      deleteJson: apiClient.deleteJson,
       postJson: apiClient.postJson,
     ),
     localStore: LocalCatalogStore(preferences: preferences),

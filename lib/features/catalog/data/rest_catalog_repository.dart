@@ -16,11 +16,21 @@ class RestCatalogRepository extends CatalogRepository {
     required this.baseUrl,
     required this.getJson,
     this.postJson,
+    this.deleteJson,
   });
 
   final String baseUrl;
   final JsonGet getJson;
   final JsonPost? postJson;
+  final Future<void> Function(Uri)? deleteJson;
+
+  @override
+  Future<void> deleteProduct(String accountEmail, String id) async {
+    final send = deleteJson;
+    if (send == null) throw StateError('Falta el transporte DELETE');
+    final base = baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    await send(Uri.parse('$base/products/${Uri.encodeComponent(id)}'));
+  }
 
   @override
   Future<List<RentalProduct>> getProducts() => _list('products');
@@ -50,7 +60,13 @@ class RestCatalogRepository extends CatalogRepository {
   }
 
   @override
-  Future<RentalProduct> addProduct(RentalProduct product) async {
+  Future<RentalProduct> editProduct(String accountEmail, RentalProduct product) =>
+      _save(product, 'products/${product.id}/edit');
+
+  @override
+  Future<RentalProduct> addProduct(RentalProduct product) => _save(product, 'products');
+
+  Future<RentalProduct> _save(RentalProduct product, String path) async {
     final post = postJson;
     if (post == null) {
       throw UnimplementedError(
@@ -62,7 +78,7 @@ class RestCatalogRepository extends CatalogRepository {
     // La primera foto de la galería es la portada. Enviar sus bytes una sola vez.
     if (product.imageUrl.startsWith('data:')) body['image_url'] = '';
     final response = await post(
-      Uri.parse('$normalizedBaseUrl/products'),
+      Uri.parse('$normalizedBaseUrl/$path'),
       body,
     );
     final decoded = response is String ? jsonDecode(response) : response;
