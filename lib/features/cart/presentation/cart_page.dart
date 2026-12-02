@@ -1,3 +1,5 @@
+import '../../rentals/domain/rental_period.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/format/money.dart';
@@ -62,7 +64,10 @@ class CartPage extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               'El total estimado incluye la renta y la modalidad de entrega seleccionada.',
-              style: TextStyle(fontSize: 12, color: context.colors.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 12,
+                color: context.colors.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -75,11 +80,7 @@ class CartPage extends StatelessWidget {
             onPressed: () {
               Navigator.of(dialogContext).pop();
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Resumen de renta preparado.',
-                  ),
-                ),
+                const SnackBar(content: Text('Resumen de renta preparado.')),
               );
             },
             style: FilledButton.styleFrom(
@@ -117,18 +118,13 @@ class CartPage extends StatelessWidget {
                   onPressed: cart.clear,
                   icon: const Icon(Icons.delete_sweep_outlined, size: 18),
                   label: const Text('Vaciar'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.ivory,
-                  ),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.ivory),
                 ),
               IconButton(
                 tooltip: 'Volver al inicio',
                 onPressed: () =>
                     Navigator.of(context).popUntil((route) => route.isFirst),
-                icon: const Icon(
-                  Icons.home_outlined,
-                  color: AppColors.mustard,
-                ),
+                icon: const Icon(Icons.home_outlined, color: AppColors.mustard),
               ),
             ],
           ),
@@ -153,10 +149,9 @@ class CartPage extends StatelessWidget {
                             item: item,
                             onQuantityChanged: (q) =>
                                 cart.updateQuantity(item.lineId, q),
-                            onDaysChanged: (d) =>
-                                cart.updateDays(item.lineId, d),
-                            onRemove: () =>
-                                cart.removeProduct(item.lineId),
+                            onPeriodChanged: (p) =>
+                                cart.changePeriod(item.lineId, p),
+                            onRemove: () => cart.removeProduct(item.lineId),
                           ),
                           const SizedBox(height: 12),
                         ],
@@ -164,6 +159,12 @@ class CartPage extends StatelessWidget {
                         _DeliveryCard(
                           selected: cart.deliveryMethod,
                           address: account.address,
+                          pickup: cart.pickupAllowed
+                              ? cart.items
+                                    .map((i) => i.product.pickupAddress)
+                                    .toSet()
+                                    .join(' · ')
+                              : null,
                           onChanged: cart.setDeliveryMethod,
                         ),
                       ],
@@ -230,7 +231,10 @@ class _SectionHeader extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: TextStyle(color: context.colors.onSurfaceVariant, fontSize: 13),
+                style: TextStyle(
+                  color: context.colors.onSurfaceVariant,
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
@@ -244,13 +248,13 @@ class _CartItemCard extends StatelessWidget {
   const _CartItemCard({
     required this.item,
     required this.onQuantityChanged,
-    required this.onDaysChanged,
+    required this.onPeriodChanged,
     required this.onRemove,
   });
 
   final CartItem item;
   final ValueChanged<int> onQuantityChanged;
-  final ValueChanged<int> onDaysChanged;
+  final ValueChanged<RentalPeriod> onPeriodChanged;
   final VoidCallback onRemove;
 
   @override
@@ -261,7 +265,9 @@ class _CartItemCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: context.colors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: context.colors.secondary.withValues(alpha: 0.45)),
+        border: Border.all(
+          color: context.colors.secondary.withValues(alpha: 0.45),
+        ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -353,15 +359,34 @@ class _CartItemCard extends StatelessWidget {
                     onDecrement: () => onQuantityChanged(item.quantity - 1),
                     onIncrement: () => onQuantityChanged(item.quantity + 1),
                   ),
-                  if (item.period != null)
-                    Text('${item.period!.label} · ${item.days} ${item.days == 1 ? 'día' : 'días'}')
-                  else _StepperControl(
-                    label: 'Días',
-                    valueText: '${item.days} ${item.days == 1 ? 'día' : 'días'}',
-                    onDecrement: item.days > 1
-                        ? () => onDaysChanged(item.days - 1)
-                        : null,
-                    onIncrement: () => onDaysChanged(item.days + 1),
+                  TextButton.icon(
+                    icon: const Icon(Icons.calendar_month),
+                    label: Text(
+                      '${item.period!.label} · ${item.days} ${item.days == 1 ? 'día' : 'días'}',
+                    ),
+                    onPressed: () async {
+                      final today = DateUtils.dateOnly(DateTime.now());
+                      final current = item.period!;
+                      DateTime local(DateTime d) =>
+                          DateTime(d.year, d.month, d.day);
+                      final range = await showDateRangePicker(
+                        context: context,
+                        firstDate: today,
+                        lastDate: DateTime(9999, 12, 31),
+                        helpText: 'Periodo de renta',
+                        saveText: 'Aplicar',
+                        confirmText: 'Aplicar',
+                        initialDateRange: local(current.start).isBefore(today)
+                            ? null
+                            : DateTimeRange(
+                                start: local(current.start),
+                                end: local(current.end),
+                              ),
+                      );
+                      if (range != null) {
+                        onPeriodChanged(RentalPeriod(range.start, range.end));
+                      }
+                    },
                   ),
                   Text(
                     pesos(item.subtotal),
@@ -428,14 +453,19 @@ class _StepperControl extends StatelessWidget {
       children: [
         Text(
           '$label:',
-          style: TextStyle(fontSize: 12, color: context.colors.onSurfaceVariant),
+          style: TextStyle(
+            fontSize: 12,
+            color: context.colors.onSurfaceVariant,
+          ),
         ),
         const SizedBox(width: 6),
         Container(
           decoration: BoxDecoration(
             color: context.colors.surfaceContainerLow,
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: context.colors.secondary.withValues(alpha: 0.5)),
+            border: Border.all(
+              color: context.colors.secondary.withValues(alpha: 0.5),
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -477,11 +507,13 @@ class _StepperControl extends StatelessWidget {
 class _DeliveryCard extends StatelessWidget {
   const _DeliveryCard({
     required this.selected,
+    required this.pickup,
     required this.address,
     required this.onChanged,
   });
 
   final DeliveryMethod selected;
+  final String? pickup;
   final String address;
   final ValueChanged<DeliveryMethod> onChanged;
 
@@ -491,7 +523,9 @@ class _DeliveryCard extends StatelessWidget {
       color: context.colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: context.colors.secondary.withValues(alpha: 0.5)),
+        side: BorderSide(
+          color: context.colors.secondary.withValues(alpha: 0.5),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -519,7 +553,9 @@ class _DeliveryCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final method in DeliveryMethod.values)
+                  for (final method in DeliveryMethod.values.where(
+                    (m) => m == DeliveryMethod.delivery || pickup != null,
+                  ))
                     RadioListTile<DeliveryMethod>(
                       value: method,
                       activeColor: context.colors.onSurface,
@@ -543,7 +579,7 @@ class _DeliveryCard extends StatelessWidget {
                               ),
                             )
                           : Text(
-                              'Sin costo adicional · Se coordina punto de entrega',
+                              pickup ?? '',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: context.colors.onSurfaceVariant,
@@ -570,10 +606,7 @@ class _DeliveryCard extends StatelessWidget {
 }
 
 class _OrderSummaryCard extends StatelessWidget {
-  const _OrderSummaryCard({
-    required this.cart,
-    required this.onContinue,
-  });
+  const _OrderSummaryCard({required this.cart, required this.onContinue});
 
   final CartController cart;
   final VoidCallback onContinue;
@@ -585,7 +618,9 @@ class _OrderSummaryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: context.colors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: context.colors.secondary.withValues(alpha: 0.5)),
+        border: Border.all(
+          color: context.colors.secondary.withValues(alpha: 0.5),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -637,7 +672,10 @@ class _OrderSummaryCard extends StatelessWidget {
                 ),
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Divider(color: context.colors.outlineVariant, height: 1),
+                  child: Divider(
+                    color: context.colors.outlineVariant,
+                    height: 1,
+                  ),
                 ),
                 Row(
                   children: [
@@ -714,7 +752,10 @@ class _SummaryRow extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: TextStyle(fontSize: 13, color: context.colors.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 13,
+              color: context.colors.onSurfaceVariant,
+            ),
           ),
         ),
         Text(
@@ -722,7 +763,9 @@ class _SummaryRow extends StatelessWidget {
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: mutedValue ? context.colors.onSurfaceVariant : context.colors.onSurface,
+            color: mutedValue
+                ? context.colors.onSurfaceVariant
+                : context.colors.onSurface,
           ),
         ),
       ],
@@ -764,7 +807,10 @@ class _EmptyCart extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'Agrega herramientas, mobiliario o equipo desde el catálogo para armar tu renta.',
-              style: TextStyle(color: context.colors.onSurfaceVariant, fontSize: 14),
+              style: TextStyle(
+                color: context.colors.onSurfaceVariant,
+                fontSize: 14,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),

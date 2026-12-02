@@ -122,6 +122,9 @@ CREATE TABLE IF NOT EXISTS articulo_norte  PARTITION OF articulo FOR VALUES IN (
 CREATE TABLE IF NOT EXISTS articulo_centro PARTITION OF articulo FOR VALUES IN ('Centro');
 CREATE TABLE IF NOT EXISTS articulo_sur    PARTITION OF articulo FOR VALUES IN ('Sur');
 
+-- Un punto de recolección solo se comparte por decisión del propietario.
+ALTER TABLE articulo ADD COLUMN IF NOT EXISTS punto_recoleccion text NOT NULL DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS renta (
     id_renta           BIGSERIAL,
     id_usuario         BIGINT NOT NULL REFERENCES usuario_publico(id_usuario),

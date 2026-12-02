@@ -4,7 +4,8 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 
 class AccountProfile {
-  const AccountProfile(this.firstName, this.lastName, this.email, this.address);
+  const AccountProfile(this.firstName, this.lastName, this.email, this.address, {this.userId});
+  final int? userId;
   final String firstName;
   final String lastName;
   final String email;

@@ -32,10 +32,11 @@ class _PublishProductPageState extends State<PublishProductPage> {
   final _price = TextEditingController();
   final _deposit = TextEditingController(text: '0');
   late final TextEditingController _location = TextEditingController(
-    text: widget.account.address.trim().isNotEmpty
-        ? widget.account.address.trim()
-        : 'Zona Centro, Aguascalientes',
+    text: 'Zona Centro, Aguascalientes',
   );
+  late final _pickup = TextEditingController(text:widget.account.address);
+  bool _allowPickup = false;
+  String _zone = 'Centro';
   final _imageUrlInput = TextEditingController();
 
   RentalCategory _category = RentalCategory.party;
@@ -55,6 +56,9 @@ class _PublishProductPageState extends State<PublishProductPage> {
     _description.text = product.description;
     _price.text = product.pricePerDay.toString();
     _deposit.text = product.deposit.toString();
+    _zone = product.zona;
+    _allowPickup = product.pickupAddress.isNotEmpty;
+    _pickup.text = product.pickupAddress;
     _location.text = product.location;
     _condition = product.condition;
     _category = product.category;
@@ -102,6 +106,7 @@ class _PublishProductPageState extends State<PublishProductPage> {
       _price,
       _deposit,
       _location,
+      _pickup,
       _imageUrlInput,
     ]) {
       controller.dispose();
@@ -231,6 +236,8 @@ class _PublishProductPageState extends State<PublishProductPage> {
       category: _category,
       pricePerDay: pricePerDay,
       location: _location.text.trim(),
+      zona:_zone, pickupAddress:_allowPickup?_pickup.text.trim():'',
+      ownerId:widget.account.userId,
       rating: widget.original?.rating ?? 5.0,
       isPopular: widget.original?.isPopular ?? false,
       imageUrl: _imageUrls.isNotEmpty ? _imageUrls.first : '',
@@ -325,6 +332,14 @@ class _PublishProductPageState extends State<PublishProductPage> {
 
           final detailsCard = _FormDetailsCard(
             editing: widget.original != null,
+            pickupFields: Column(children:[
+              CheckboxListTile(value:_allowPickup, title:const Text('Permitir recolección con el arrendador'),
+                subtitle:const Text('Al activarla se mostrará este punto de encuentro en la publicación.'),
+                onChanged:(v)=>setState(()=>_allowPickup=v??false)),
+              if(_allowPickup) TextFormField(controller:_pickup,decoration:const InputDecoration(
+                labelText:'Punto de recolección',hintText:'Calle, número y colonia'),
+                validator:(v)=>(v??'').trim().length < 8 ? 'Escribe la calle, el número y la colonia.' : null),
+            ]),
             categories: categories,
             selectedCategory: _category,
             selectedCondition: _condition,
@@ -340,7 +355,7 @@ class _PublishProductPageState extends State<PublishProductPage> {
             submitError: _submitError,
             onCategoryChanged: (c) => setState(() => _category = c),
             onConditionChanged: (cond) => setState(() => _condition = cond),
-            onZoneSelected: (zone) => setState(() => _location.text = zone),
+            onZoneSelected: (zone) => setState(() { _location.text = zone; _zone = zone.split(',').first.replaceFirst('Zona ', ''); }),
             onAvailableChanged: (val) => setState(() => _isAvailable = val),
             onFieldChanged: () => setState(() {}),
             validateRequired: _validateRequired,
@@ -716,8 +731,10 @@ class _ListingPreviewCard extends StatelessWidget {
 
 class _FormDetailsCard extends StatelessWidget {
   final bool editing;
+  final Widget pickupFields;
   const _FormDetailsCard({
     required this.editing,
+    required this.pickupFields,
     required this.categories,
     required this.selectedCategory,
     required this.selectedCondition,
@@ -936,13 +953,14 @@ class _FormDetailsCard extends StatelessWidget {
               controller: locationController,
               readOnly: editing,
               decoration: const InputDecoration(
-                labelText: 'Ubicación o zona',
+                labelText: 'Zona o colonia visible en el catálogo',
                 hintText: 'Ej. Zona Centro, Aguascalientes',
               ),
               validator: (v) => validateRequired(v, minLength: 3),
               onChanged: (_) => onFieldChanged(),
             ),
             const SizedBox(height: 8),
+            pickupFields,
             SwitchListTile(
               value: isAvailable,
               activeThumbColor: AppColors.mustard,

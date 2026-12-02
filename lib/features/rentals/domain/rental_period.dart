@@ -19,5 +19,5 @@ class RentalPeriod {
   };
   String _display(DateTime date) => _iso(date).split('-').reversed.join('/');
   String get label =>
-      start == end ? _display(start) : '${_display(start)} – ${_display(end)}';
+      'Del ${_display(start)} al ${_display(end)}';
 }

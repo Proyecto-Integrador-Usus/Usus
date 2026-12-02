@@ -55,6 +55,11 @@ async def lifecycle(client, conn):
         assert response.status_code == 201, response.text
         return {"Authorization": "Bearer " + response.json()["access_token"]}
 
+    invalid = await client.post(
+        "auth/register", json={**signup, "correo": "incorrecto"}
+    )
+    assert invalid.status_code == 422
+    assert "correo válido" in invalid.json()["detail"]
     owner, renter = await register(), await register()
     assert (await client.get("auth/me/phone", headers=renter)).json()[
         "telefono"
@@ -100,6 +105,13 @@ async def lifecycle(client, conn):
         "direccion": "Calle prueba 123",
         "total": 245,
     }
+    own = await client.post("rentals/checkout", headers=owner, json=payload)
+    assert own.status_code == 409 and "propio" in own.json()["detail"]
+    own_direct = await client.post("rentals", headers=owner, json=line)
+    assert own_direct.status_code == 409
+    pickup = {**payload, "tipo_envio": "recoleccion_sucursal", "total": 125}
+    refused = await client.post("rentals/checkout", headers=renter, json=pickup)
+    assert refused.status_code == 409 and "domicilio" in refused.json()["detail"]
     wrong = await client.post(
         "rentals/checkout", headers=renter, json={**payload, "total": 100}
     )
@@ -162,3 +174,28 @@ async def lifecycle(client, conn):
     history = (await client.get("rentals/history", headers=renter)).json()
     reviewed = next(row for row in history if row["id_renta"] == rental_id)
     assert reviewed["review"]["calificacion"] == 5 and len(reviewed["reports"]) == 1
+
+    point = "Av. de prueba 145, Centro"
+    changed = await client.post(
+        f"products/{product['id']}/edit",
+        headers=owner,
+        json={**product, "pickup_address": point},
+    )
+    assert changed.json()["pickup_address"] == point
+    future = {**line, "fecha_inicio": "2030-04-10", "fecha_fin": "2030-04-10"}
+    collected = await client.post(
+        "rentals/checkout",
+        headers=renter,
+        json={
+            **pickup,
+            "items": [future],
+            "total": 50,
+            "solicitud": str(uuid4()),
+            "direccion": "Dirección del cliente",
+            "zona_entrega": "Sur",
+        },
+    )
+    assert collected.status_code == 201, collected.text
+    shipments = (await client.get("shipments", headers=renter)).json()
+    last = next(s for s in shipments if s["id_renta"] == collected.json()["rentas"][0])
+    assert last["direccion"] == point and last["zona_entrega"] == product["zona"]

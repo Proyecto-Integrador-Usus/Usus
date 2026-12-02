@@ -268,15 +268,24 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  bool _owns(RentalProduct product) =>
+      (product.ownerId != null && product.ownerId == _account?.userId) ||
+      (product.ownerEmail != null && product.ownerEmail == _accountKey);
+
   Future<void> _openDetails(
     RentalProduct product, {
     GlobalKey<CartFlightTargetState>? target,
   }) async {
     final addButton = GlobalKey();
+    var method = _cart.isEmpty ? widget.settings.preferredDelivery : _cart.deliveryMethod;
+    if(product.pickupAddress.isEmpty || !_cart.pickupAllowed) method = DeliveryMethod.delivery;
     final route = MaterialPageRoute<RentalPeriod>(
       builder: (_) => ProductDetailsPage(
         product: product,
         addButtonKey: addButton,
+        owned: _owns(product),
+        initialMethod:method, allowPickup:_cart.pickupAllowed,
+        onMethod:(value)=>method=value,
         signedIn: _account != null,
         signIn: () async {
           await _openAccount(AccountMode.login);
@@ -287,7 +296,7 @@ class _HomePageState extends State<HomePage> {
     final period = await Navigator.of(context).push(route);
     if (!mounted || period == null || _account == null) return;
     final start = CartFlightTarget.centerOf(addButton.currentContext);
-    _addToCart(product, period: period);
+    if (!_addToCart(product, period: period, method:method)) return;
     // Let the underlying cart icon return to its resting position first.
     await route.completed;
     if (mounted) {
@@ -295,15 +304,21 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _addToCart(RentalProduct product, {RentalPeriod? period}) {
+  bool _addToCart(RentalProduct product, {RentalPeriod? period, DeliveryMethod? method}) {
+    if (_owns(product)) {
+      _showMessage('No puedes rentar tu propio artículo.');
+      return false;
+    }
     if (_cart.isEmpty) {
       _cart.setDeliveryMethod(widget.settings.preferredDelivery);
     }
     _cart.addProduct(product, period: period);
+    if(method!=null) _cart.setDeliveryMethod(method);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          duration: const Duration(seconds:3), persist:false,
           content: Text('${product.name} agregado al carrito'),
           action: SnackBarAction(
             label: 'Ver carrito',
@@ -311,6 +326,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       );
+    return true;
   }
 
   void _showMessage(String message) {
@@ -443,7 +459,7 @@ class _HomePageState extends State<HomePage> {
                                             }
                                           }),
                                           onAddToCart: (product, start) {
-                                            _addToCart(product);
+                                            if (!_addToCart(product)) return;
                                             _catalogCart.currentState?.flyFrom(
                                               start,
                                               product,

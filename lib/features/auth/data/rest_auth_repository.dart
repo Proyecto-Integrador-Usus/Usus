@@ -28,6 +28,7 @@ class RestAuthRepository implements AuthRepository {
       data['last'],
       data['email'],
       data['address'],
+      userId: data['id'],
     );
   }
 
@@ -52,6 +53,7 @@ class RestAuthRepository implements AuthRepository {
       jsonEncode({
         'base': apiClient.baseUrl,
         'first': profile.firstName,
+        'id': profile.userId,
         'last': profile.lastName,
         'email': profile.email,
         'address': profile.address,
@@ -72,12 +74,13 @@ class RestAuthRepository implements AuthRepository {
         if (token == null || token.isEmpty) {
           throw const AuthFailure('La API no devolvió una sesión válida.');
         }
-        final zona = response['zona'] as String? ?? 'Centro';
+
         final profile = AccountProfile(
-          email.split('@').first,
-          '',
+          response['nombre'] ?? email.split('@').first,
+          response['apellido'] ?? '',
           email.trim(),
-          'Zona $zona, Aguascalientes',
+          response['direccion'] ?? '',
+          userId: response['user_id'],
         );
         await _persistToken(token, profile);
         return profile;
@@ -118,8 +121,15 @@ class RestAuthRepository implements AuthRepository {
         if (token == null || token.isEmpty) {
           throw const AuthFailure('La API no devolvió una sesión válida.');
         }
-        await _persistToken(token, profile);
-        return profile;
+        final registered = AccountProfile(
+          profile.firstName,
+          profile.lastName,
+          profile.email,
+          profile.address,
+          userId: response['user_id'],
+        );
+        await _persistToken(token, registered);
+        return registered;
       }
       throw const AuthFailure('Respuesta inesperada al registrar.');
     } on ApiException catch (error) {

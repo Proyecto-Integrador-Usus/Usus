@@ -60,6 +60,9 @@ def login(
     )
     return TokenResponse(
         access_token=tokens.create_access_token(auth_user),
+        direccion=user.get("direccion", ""),
+        nombre=user.get("nombre", ""),
+        apellido=user.get("apellido", ""),
         role=auth_user.role,
         user_id=auth_user.user_id,
         zona=auth_user.zona,
