@@ -73,4 +73,6 @@ def advance_shipment(
     user: AuthenticatedUser = Depends(get_current_user),
     repo: OperationsRepository = Depends(get_operations_repo),
 ) -> dict:
-    return repo.advance_shipment(shipment_id, user, data.estado)
+    return repo.advance_shipment(
+        shipment_id, user, data.estado, data.guia_devolucion
+    )

@@ -35,6 +35,7 @@ enum ShipmentStage {
   preparing('Preparando pedido', 'El arrendador alista tus artículos'),
   inTransit('En camino', 'Tu pedido salió del nodo hacia tu dirección'),
   delivered('Entregado', 'Artículos entregados al arrendatario'),
+  returning('Devolución en camino', 'El arrendatario inició el regreso'),
   completed('Renta finalizada', 'Artículos devueltos y renta concluida');
 
   const ShipmentStage(this.label, this.description);
@@ -179,6 +180,7 @@ class RentalOrder {
       ShipmentStage.preparing => 'Confirmada',
       ShipmentStage.inTransit => 'En camino',
       ShipmentStage.delivered => 'En uso',
+      ShipmentStage.returning => 'Devolución en camino',
       ShipmentStage.completed => 'Finalizada',
     };
   }

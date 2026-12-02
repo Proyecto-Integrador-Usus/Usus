@@ -134,4 +134,12 @@ class CheckoutRequest(BaseModel):
 
 
 class ShipmentTransition(BaseModel):
-    estado: Literal["en_camino", "entregado", "finalizada"]
+    estado: Literal[
+        "en_camino",
+        "listo_para_recoger",
+        "entregado",
+        "devolucion_en_camino",
+        "devolucion_recibida",
+        "finalizada",
+    ]
+    guia_devolucion: str = Field(default="", max_length=120)

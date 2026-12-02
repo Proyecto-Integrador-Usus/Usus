@@ -14,7 +14,8 @@ enum _Section {
   profile('Mi perfil', Icons.person_outline_rounded),
   favorites('Favoritos', Icons.favorite_border_rounded),
   listings('Mis publicaciones', Icons.storefront_outlined),
-  history('Historial', Icons.history_rounded),
+  ownerRentals('Mis artículos rentados', Icons.assignment_return_outlined),
+  history('Artículos que renté', Icons.history_rounded),
   coupons('Cupones', Icons.confirmation_number_outlined),
   billing('Facturación', Icons.receipt_long_outlined),
   settings('Configuración', Icons.tune_rounded),
@@ -70,6 +71,7 @@ class _ProfilePageState extends State<ProfilePage> {
   void _select(_Section section) => setState(() {
     _section = section;
     if (section == _Section.listings) _listings = widget.loadMyProducts();
+    if (section == _Section.ownerRentals) widget.rentals.loadOwnerRentals();
   });
 
   @override
@@ -409,6 +411,111 @@ class _ProfilePageState extends State<ProfilePage> {
                   ],
                 );
               },
+            );
+          },
+        );
+      case _Section.ownerRentals:
+        return ListenableBuilder(
+          listenable: widget.rentals,
+          builder: (context, _) {
+            if (widget.rentals.ownerLoading) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+            if (widget.rentals.ownerError != null) {
+              return _Empty(
+                Icons.cloud_off_rounded,
+                'No pudimos cargar tus artículos rentados',
+                widget.rentals.ownerError!,
+              );
+            }
+            final ownerItems = widget.rentals.ownerRentals;
+            if (ownerItems.isEmpty) {
+              return const _Empty(
+                Icons.assignment_return_outlined,
+                'Aún no te han rentado artículos',
+                'Cuando un cliente rente tus publicaciones, aquí podrás despachar y confirmar devoluciones.',
+              );
+            }
+            String fmtDate(DateTime d) =>
+                '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+            String fmtTime(DateTime? d) => d == null
+                ? 'Pendiente'
+                : '${fmtDate(d)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+            return _Panel(
+              title: 'Rentas de mis artículos (${ownerItems.length})',
+              children: [
+                for (final item in ownerItems)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${item.articuloNombre} (x${item.cantidad})',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                            Chip(label: Text(item.folio)),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Cliente: ${item.clienteNombre} · ${pesos(item.montoTotal)}\n'
+                          'Periodo: ${fmtDate(item.fechaInicio)} al ${fmtDate(item.fechaFin)} '
+                          '(Devolución prevista: ${fmtDate(item.fechaFin)})\n'
+                          'Modalidad: ${item.tipoEnvio == 'domicilio' ? 'Envío a domicilio' : 'Recolección en persona'} · Estado: ${item.envioEstado}\n'
+                          'Despacho: ${fmtTime(item.fechaEnvio)} · Entrega: ${fmtTime(item.fechaEntrega)}\n'
+                          'Inicio devolución: ${fmtTime(item.fechaInicioDevolucion)}'
+                          '${item.guiaDevolucion.isNotEmpty ? ' (Guía: ${item.guiaDevolucion})' : ''}'
+                          ' · Recibido de vuelta: ${fmtTime(item.fechaDevolucionRecibida)}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: context.colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (item.idEnvio != null &&
+                            item.envioEstado == 'preparando')
+                          FilledButton.icon(
+                            onPressed: () => widget.rentals.transitionOwnerShipment(
+                              item,
+                              item.tipoEnvio == 'domicilio'
+                                  ? 'en_camino'
+                                  : 'listo_para_recoger',
+                            ),
+                            icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                            label: Text(
+                              item.tipoEnvio == 'domicilio'
+                                  ? 'Despachar'
+                                  : 'Listo para recoger',
+                            ),
+                          )
+                        else if (item.idEnvio != null &&
+                            item.envioEstado == 'devolucion_en_camino')
+                          FilledButton.icon(
+                            onPressed: () => widget.rentals.transitionOwnerShipment(
+                              item,
+                              'devolucion_recibida',
+                            ),
+                            icon: const Icon(Icons.assignment_turned_in_outlined, size: 18),
+                            label: const Text('Confirmar devolución recibida'),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
             );
           },
         );

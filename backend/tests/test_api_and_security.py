@@ -117,6 +117,15 @@ class FakeOpsRepo:
     def create_report(self, user_id: int, data) -> dict:
         return {"id_reporte": 1, "id_usuario": user_id, "estado": "abierto"}
 
+    def advance_shipment(
+        self, shipment_id: int, user, target: str, guia_devolucion: str = ""
+    ) -> dict:
+        return {
+            "estado": target,
+            "envio_estado": target,
+            "guia_devolucion": guia_devolucion,
+        }
+
 
 @pytest.fixture
 def override_deps():
@@ -247,6 +256,33 @@ async def test_rentals_and_conflict_handler(override_deps) -> None:
             },
         )
         assert conflict.status_code == 409
+
+
+@pytest.mark.anyio
+async def test_shipment_return_flow_states(override_deps) -> None:
+    token_svc = TokenService(override_deps)
+    token = token_svc.create_access_token(
+        AuthenticatedUser(
+            user_id=1, email="juan@usus.mx", role="arrendador", zona="Centro"
+        )
+    )
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        ret = await client.post(
+            "/api/v1/shipments/10/status",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"estado": "devolucion_en_camino", "guia_devolucion": "GUIA-123"},
+        )
+        assert ret.status_code == 200
+        assert ret.json()["estado"] == "devolucion_en_camino"
+
+        done = await client.post(
+            "/api/v1/shipments/10/status",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"estado": "devolucion_recibida"},
+        )
+        assert done.status_code == 200
+        assert done.json()["estado"] == "devolucion_recibida"
 
 
 def test_edit_requires_owned_product_before_saving_images():

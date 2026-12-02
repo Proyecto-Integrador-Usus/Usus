@@ -311,6 +311,8 @@ void main() {
         await tap(find.text('Avanzar estado del envío (Demo)'));
         expect(find.text('Entregado'), findsWidgets);
         await tap(find.text('Avanzar estado del envío (Demo)'));
+        expect(find.text('Devolución en camino'), findsWidgets);
+        await tap(find.text('Avanzar estado del envío (Demo)'));
         expect(find.text('Renta finalizada'), findsWidgets);
 
         // Enviar reseña.

@@ -132,3 +132,14 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
 En el teléfono, publicar una foto de cámara y otra de galería, probar denegar y conceder el permiso, confirmar una renta y volver a abrir la aplicación sin red para comprobar la lectura de SQLite.
+
+## 1 de diciembre de 2026 · Panel "Mis artículos rentados" y flujo de devolución
+
+| Campo | Registro |
+| --- | --- |
+| Integrante | Juan Daniel Arriaga Vera. |
+| Herramienta | Antigravity (Gemini). |
+| Propósito | Implementar la vista del arrendador ("Mis artículos rentados") y los estados intermedios de logística y devolución (`listo_para_recoger`, `devolucion_en_camino`, `devolucion_recibida`) con trazabilidad de fecha y usuario que confirma. |
+| Resultado | Se creó `database/migrations/008_owner_rentals_and_return_flow.sql`, se actualizó `database/01_schema.sql`, se añadió `GET /api/v1/rentals/owner` y se extendió `POST /api/v1/shipments/{id}/status` en FastAPI; en Flutter se añadió `OwnerRentalSummary`, el flujo en `RentalsController`/`RestRentalsRepository` y las secciones "Artículos que renté" y "Mis artículos rentados" en `ProfilePage`. |
+| Verificación local | `ruff check app tests` sin errores; `pytest` con 16 pruebas pasando (1 omitida de Postgres) y 69.48% de cobertura; `bandit -r app` con 0 hallazgos. |
+| Commit relacionado | Pendiente de registrar en PR de `feature/owner-rentals-and-return-flow`. |
