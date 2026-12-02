@@ -15,6 +15,7 @@ enum _Section {
   favorites('Favoritos', Icons.favorite_border_rounded),
   listings('Mis publicaciones', Icons.storefront_outlined),
   ownerRentals('Mis artículos rentados', Icons.assignment_return_outlined),
+  analytics('Analítica y gráficas', Icons.bar_chart_rounded),
   history('Artículos que renté', Icons.history_rounded),
   coupons('Cupones', Icons.confirmation_number_outlined),
   billing('Facturación', Icons.receipt_long_outlined),
@@ -67,12 +68,48 @@ class _ProfilePageState extends State<ProfilePage> {
   _Section _section = _Section.profile;
 
   Future<List<RentalProduct>>? _listings;
+  Map<String, dynamic>? _analyticsSummary;
+  bool _analyticsLoading = false;
+  String? _analyticsError;
+  int _analyticsStamp = 0;
 
   void _select(_Section section) => setState(() {
     _section = section;
     if (section == _Section.listings) _listings = widget.loadMyProducts();
     if (section == _Section.ownerRentals) widget.rentals.loadOwnerRentals();
+    if (section == _Section.analytics) _loadAnalytics();
   });
+
+  Uri _apiUri(String baseUrl, String path) =>
+      Uri.parse('${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/$path');
+
+  Future<void> _loadAnalytics({bool sync = false}) async {
+    final remote = widget.rentals.remote;
+    if (remote == null || _analyticsLoading) return;
+    setState(() {
+      _analyticsLoading = true;
+      _analyticsError = null;
+    });
+    try {
+      final uri = _apiUri(
+        remote.client.baseUrl,
+        sync ? 'analytics/sync' : 'analytics/summary',
+      );
+      final data = sync
+          ? await remote.client.postJson(uri, const {})
+          : await remote.client.getJson(uri);
+      if (!mounted) return;
+      setState(() {
+        _analyticsSummary = data is Map<String, dynamic> ? data : null;
+        _analyticsStamp = DateTime.now().millisecondsSinceEpoch;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _analyticsError = e.toString());
+    } finally {
+      if (mounted) setState(() => _analyticsLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -518,6 +555,124 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
             );
           },
+        );
+      case _Section.analytics:
+        final remote = widget.rentals.remote;
+        if (remote == null) {
+          return const _Empty(
+            Icons.bar_chart_rounded,
+            'Analítica disponible con API conectada',
+            'Conecta la app al servidor FastAPI para sincronizar PostgreSQL, MongoDB y ver las 3 gráficas de Matplotlib.',
+          );
+        }
+        final summary = _analyticsSummary;
+        final totalRentas = summary?['total_rentas'] ?? 0;
+        final ingresos = (summary?['ingresos_totales'] as num?)?.toDouble() ?? 0;
+        final charts = (summary?['charts'] as List?)?.whereType<String>().toList() ??
+            const <String>[];
+        final baseUrl = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+        const descriptions = <String, String>{
+          'ingresos_por_zona.png':
+              'Compara los ingresos generados por cada nodo/zona operativa en Aguascalientes.',
+          'rentas_por_categoria.png':
+              'Muestra qué categorías tienen mayor demanda de alquiler.',
+          'tendencia_mensual.png':
+              'Evolución mensual de ingresos para detectar temporadas altas.',
+        };
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Panel(
+              title: 'Resumen analítico (MongoDB + pandas)',
+              children: [
+                if (_analyticsLoading) const LinearProgressIndicator(),
+                if (_analyticsError != null)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      _analyticsError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    spacing: 16,
+                    runSpacing: 12,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Rentas activas/finalizadas: $totalRentas',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Ingresos totales: ${pesos(ingresos)}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      FilledButton.icon(
+                        onPressed: _analyticsLoading
+                            ? null
+                            : () => _loadAnalytics(sync: true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.mustard,
+                          foregroundColor: AppColors.espresso,
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Sincronizar y generar gráficas'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (charts.isEmpty)
+              const _Empty(
+                Icons.insights_outlined,
+                'Aún no hay gráficas generadas',
+                'Presiona "Sincronizar y generar gráficas" para procesar los datos con pandas y Matplotlib.',
+              )
+            else
+              for (final chartName in charts) ...[
+                _Panel(
+                  title: chartName.replaceAll('.png', '').replaceAll('_', ' ').toUpperCase(),
+                  children: [
+                    if (descriptions.containsKey(chartName))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Text(descriptions[chartName]!),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          '$baseUrl/analytics/charts/$chartName?t=$_analyticsStamp',
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text('No se pudo cargar la gráfica.'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+          ],
         );
       case _Section.history:
         if (orders.isEmpty) {

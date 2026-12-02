@@ -93,50 +93,71 @@ class AnalyticsService:
             "tendencia_mensual": monthly.to_dict(orient="records"),
         }
 
+    @staticmethod
+    def _style_axis(ax) -> None:
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.grid(axis="y", linestyle="--", alpha=0.25)
+
+    def _chart_ingresos_zona(self, ax, summary: dict) -> None:
+        zonas = [r["zona"] for r in summary["por_zona"]] or ["Sin datos"]
+        ingresos = [float(r["ingresos"]) for r in summary["por_zona"]] or [0.0]
+        palette = ["#3B2F2F", "#D4AF37", "#B08D57"]
+        barras = ax.bar(zonas, ingresos, color=palette[: len(zonas)])
+        ax.bar_label(barras, fmt="$%.0f", padding=3, fontsize=9)
+        ax.set_ylim(0, max(ingresos, default=1) * 1.18 or 1)
+        ax.set_title("Ingresos por Zona Operativa (Aguascalientes)", fontweight="bold")
+        ax.set_ylabel("Ingresos (MXN)")
+        self._style_axis(ax)
+
+    def _chart_rentas_categoria(self, ax, summary: dict) -> None:
+        cats = [r["categoria"] for r in summary["por_categoria"]] or ["Sin datos"]
+        rentas = [int(r["rentas"]) for r in summary["por_categoria"]] or [0]
+        barras = ax.barh(cats, rentas, color="#B08D57")
+        ax.bar_label(barras, fmt="%.0f", padding=3, fontsize=9)
+        ax.set_xlim(0, max(rentas, default=1) * 1.18 or 1)
+        ax.set_title("Demanda de Rentas por Categoría", fontweight="bold")
+        ax.set_xlabel("Número de rentas")
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.grid(axis="x", linestyle="--", alpha=0.25)
+
+    def _chart_tendencia_mensual(self, ax, summary: dict) -> None:
+        meses = [r["mes"] for r in summary["tendencia_mensual"]] or ["N/A"]
+        ingresos = [float(r["ingresos"]) for r in summary["tendencia_mensual"]] or [0.0]
+        ax.plot(meses, ingresos, marker="o", color="#2A9D8F", linewidth=2.2)
+        ax.fill_between(meses, ingresos, color="#2A9D8F", alpha=0.12)
+        for x, y in zip(meses, ingresos):
+            ax.annotate(
+                f"${y:,.0f}",
+                (x, y),
+                textcoords="offset points",
+                xytext=(0, 7),
+                ha="center",
+                fontsize=8,
+            )
+        ax.set_ylim(0, max(ingresos, default=1) * 1.22 or 1)
+        ax.set_title("Tendencia Mensual de Ingresos", fontweight="bold")
+        ax.set_ylabel("Ingresos (MXN)")
+        ax.tick_params(axis="x", rotation=35)
+        self._style_axis(ax)
+
     def generate_charts(self, summary: dict) -> list[str]:
         self._charts_dir.mkdir(parents=True, exist_ok=True)
+        specs = [
+            ("ingresos_por_zona.png", (7, 4), self._chart_ingresos_zona),
+            ("rentas_por_categoria.png", (8, 4), self._chart_rentas_categoria),
+            ("tendencia_mensual.png", (9, 4), self._chart_tendencia_mensual),
+        ]
         generated: list[str] = []
-
-        # Gráfica 1: Ingresos por zona
-        fig, ax = plt.subplots(figsize=(7, 4))
-        zonas = [r["zona"] for r in summary["por_zona"]] or ["Sin datos"]
-        ingresos_z = [r["ingresos"] for r in summary["por_zona"]] or [0]
-        ax.bar(zonas, ingresos_z, color=["#2563EB", "#0D9488", "#D97706"][: len(zonas)])
-        ax.set_title("Ingresos por Zona Operativa (Aguascalientes)")
-        ax.set_ylabel("MXN")
-        fig.tight_layout()
-        p1 = self._charts_dir / "ingresos_por_zona.png"
-        fig.savefig(p1)
-        plt.close(fig)
-        generated.append(p1.name)
-
-        # Gráfica 2: Rentas por categoría
-        fig, ax = plt.subplots(figsize=(8, 4))
-        cats = [r["categoria"] for r in summary["por_categoria"]] or ["Sin datos"]
-        rentas_c = [r["rentas"] for r in summary["por_categoria"]] or [0]
-        ax.barh(cats, rentas_c, color="#4F46E5")
-        ax.set_title("Demanda de Rentas por Categoría")
-        ax.set_xlabel("Número de rentas")
-        fig.tight_layout()
-        p2 = self._charts_dir / "rentas_por_categoria.png"
-        fig.savefig(p2)
-        plt.close(fig)
-        generated.append(p2.name)
-
-        # Gráfica 3: Tendencia mensual de ingresos
-        fig, ax = plt.subplots(figsize=(9, 4))
-        meses = [r["mes"] for r in summary["tendencia_mensual"]] or ["N/A"]
-        ingresos_m = [r["ingresos"] for r in summary["tendencia_mensual"]] or [0]
-        ax.plot(meses, ingresos_m, marker="o", color="#059669", linewidth=2)
-        ax.set_title("Tendencia Mensual de Ingresos")
-        ax.set_ylabel("MXN")
-        ax.tick_params(axis="x", rotation=45)
-        fig.tight_layout()
-        p3 = self._charts_dir / "tendencia_mensual.png"
-        fig.savefig(p3)
-        plt.close(fig)
-        generated.append(p3.name)
-
+        for filename, size, drawer in specs:
+            fig, ax = plt.subplots(figsize=size)
+            drawer(ax, summary)
+            fig.tight_layout()
+            path = self._charts_dir / filename
+            fig.savefig(path, dpi=120)
+            plt.close(fig)
+            generated.append(filename)
         return generated
 
     def sync_and_generate(self) -> dict:

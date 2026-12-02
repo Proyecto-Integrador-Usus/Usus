@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from app.api.deps import get_mongo_db, get_postgres_db
 from app.core.config import Settings, get_settings
 from app.core.exceptions import NotFoundError
-from app.core.security import AuthenticatedUser, require_roles
+from app.core.security import AuthenticatedUser, get_current_user
 from app.db.mongo import MongoDatabase
 from app.db.postgres import PostgresDatabase
 from app.services.analytics_service import AnalyticsService
@@ -26,7 +26,7 @@ def get_analytics_service(
 
 @router.post("/sync")
 def sync_analytics(
-    _admin: AuthenticatedUser = Depends(require_roles("administrador", "arrendador")),
+    _user: AuthenticatedUser = Depends(get_current_user),
     service: AnalyticsService = Depends(get_analytics_service),
 ) -> dict:
     return service.sync_and_generate()
