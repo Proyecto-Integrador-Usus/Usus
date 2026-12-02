@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/validation/form_validators.dart';
 import '../data/auth_repository.dart';
 
 enum AccountMode { login, register }
@@ -96,9 +97,6 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
-  String? _required(String? value) =>
-      value == null || value.trim().isEmpty ? 'Completa este campo.' : null;
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -193,7 +191,8 @@ class _AccountPageState extends State<AccountPage> {
     String autofill,
   ) => TextFormField(
     controller: controller,
-    validator: (v) => (v??'').trim().length < 2 ? 'Escribe al menos 2 caracteres.' : (v??'').trim().length>80 ? 'Usa hasta 80 caracteres.' : null,
+    validator: (v) =>
+        FormValidators.personName(v, fieldName: label.toLowerCase()),
     autofillHints: [autofill],
     textInputAction: TextInputAction.next,
     textCapitalization: TextCapitalization.words,
@@ -267,7 +266,7 @@ class _AccountPageState extends State<AccountPage> {
                   hintText: 'Calle, número, colonia y ciudad',
                   helperText: 'Domicilio privado para tus entregas.',
                 ),
-                validator: _required,
+                validator: (v) => FormValidators.address(v),
               ),
               const SizedBox(height: 12),
             ],
@@ -278,11 +277,7 @@ class _AccountPageState extends State<AccountPage> {
               decoration: const InputDecoration(
                 labelText: 'Correo electrónico',
               ),
-              validator: (v) =>
-                  RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                      .hasMatch(v?.trim() ?? '')
-                  ? null
-                  : 'Escribe un correo válido.',
+              validator: FormValidators.email,
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -292,6 +287,9 @@ class _AccountPageState extends State<AccountPage> {
               autocorrect: false,
               decoration: InputDecoration(
                 labelText: 'Contraseña',
+                helperText: _register
+                    ? 'Mínimo 8 caracteres con al menos una letra y un número.'
+                    : null,
                 suffixIcon: IconButton(
                   tooltip: _visible
                       ? 'Ocultar contraseña'
@@ -304,9 +302,8 @@ class _AccountPageState extends State<AccountPage> {
                   onPressed: () => setState(() => _visible = !_visible),
                 ),
               ),
-              validator: (v) => _register && (v?.length ?? 0) < 8
-                  ? 'Usa al menos 8 caracteres.'
-                  : _required(v),
+              validator: (v) =>
+                  FormValidators.password(v, isRegister: _register),
               onFieldSubmitted: (_) {
                 if (!_register) _submit();
               },

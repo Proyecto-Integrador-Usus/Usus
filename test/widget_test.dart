@@ -31,7 +31,7 @@ void main() {
       await tap(find.text(wide ? 'Crear cuenta' : 'Crear'));
       expect(find.text('Quiero publicar'), findsNothing);
       final values = [
-        'Ana',
+        'Ana123',
         'Luna',
         '   ',
         'ana@example.org',
@@ -42,7 +42,9 @@ void main() {
         await tester.enterText(fields.at(i), values[i]);
       }
       await tap(submit);
+      expect(find.text('El nombre no puede contener números.'), findsOneWidget);
       expect(find.text('Completa este campo.'), findsOneWidget);
+      await tester.enterText(fields.at(0), 'Ana');
       await tester.enterText(fields.at(2), 'Calle Luna 12, Centro, CDMX');
       final publish = wide
           ? find.text('Publicar artículo')
@@ -306,16 +308,34 @@ void main() {
         await tap(find.text('Ver carrito'));
         await tap(find.text('Continuar renta'));
 
-        // Pantalla de Checkout / Pago.
+        // Pantalla de Checkout / Pago con formularios restaurados.
         expect(find.text('Finalizar y pagar renta'), findsOneWidget);
-        expect(find.text('Pago de demostración'), findsOneWidget);
-        expect(find.text('Número de tarjeta'), findsNothing);
+        expect(find.text('2. Forma de pago'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Número de tarjeta'),
+          '4111111111111111',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Vencimiento'),
+          '12/28',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'CVV'),
+          '123',
+        );
         await tap(find.text('Confirmar renta demo'));
 
         // Pantalla de Envío estilo Mercado Libre y botón de volver al inicio.
         expect(find.byTooltip('Volver al inicio'), findsOneWidget);
         expect(find.text('Preparando pedido'), findsWidgets);
         expect(find.text('Seguimiento paso a paso'), findsOneWidget);
+
+        // Modificar días de renta antes del envío (1 -> 2 días).
+        await tap(find.text('Modificar días'));
+        await tap(find.byTooltip('Más días'));
+        await tap(find.text('Guardar cambios'));
+        expect(find.text('Duración actualizada'), findsOneWidget);
+        expect(find.text('\$360 MXN'), findsWidgets);
 
         // Avanzar etapas hasta finalizar renta.
         await tap(find.text('Avanzar estado del envío (Demo)'));
@@ -354,7 +374,7 @@ void main() {
         if (!wide) await tap(find.byTooltip('Menú del perfil'));
         await tap(find.text('Facturación'));
         await tap(find.byType(ExpansionTile));
-        expect(find.textContaining('Renta · \$180 MXN'), findsOneWidget);
+        expect(find.textContaining('Renta · \$360 MXN'), findsOneWidget);
       },
     );
   }

@@ -4,6 +4,7 @@ import '../../cart/data/cart_controller.dart';
 import '../../cart/domain/cart_item.dart';
 import '../domain/owner_rental_summary.dart';
 import '../domain/rental_order.dart';
+import '../domain/rental_period.dart';
 import 'rest_rentals_repository.dart';
 
 class RentalsController extends ChangeNotifier {
@@ -297,6 +298,84 @@ class RentalsController extends ChangeNotifier {
       estado: 'Pendiente',
     );
     _orders[index] = order.copyWith(reports: [report, ...order.reports]);
+    notifyListeners();
+  }
+
+  Future<void> updateOrderDays(String idRenta, int newDays) async {
+    if (newDays < 1) return;
+    final index = _orders.indexWhere((o) => o.idRenta == idRenta);
+    if (index == -1) return;
+    final order = _orders[index];
+    if (!order.canModifyDays) return;
+
+    final updatedItems = [
+      for (final item in order.items)
+        CartItem(
+          product: item.product,
+          quantity: item.quantity,
+          days: newDays,
+          period: item.period == null
+              ? null
+              : RentalPeriod(
+                  item.period!.start,
+                  DateTime(
+                    item.period!.start.year,
+                    item.period!.start.month,
+                    item.period!.start.day + newDays - 1,
+                  ),
+                ),
+        ),
+    ];
+    final newSubtotal = updatedItems.fold<double>(
+      0,
+      (sum, item) => sum + item.subtotal,
+    );
+    final newTotal = newSubtotal + order.shippingCost;
+    final now = DateTime.now();
+    final updatedShipment = order.shipment.copyWith(
+      timeline: [
+        ...order.shipment.timeline,
+        ShipmentEvent(
+          title: 'Duración actualizada',
+          detail:
+              'Ajustada a $newDays ${newDays == 1 ? 'día' : 'días'} · Nuevo total ${newTotal.toStringAsFixed(0)} MXN.',
+          timestamp: now,
+        ),
+      ],
+    );
+    _orders[index] = order.copyWith(
+      items: List.unmodifiable(updatedItems),
+      rentalSubtotal: newSubtotal,
+      totalAmount: newTotal,
+      shipment: updatedShipment,
+    );
+    notifyListeners();
+  }
+
+  Future<void> cancelOrder(String idRenta, {String reason = ''}) async {
+    final index = _orders.indexWhere((o) => o.idRenta == idRenta);
+    if (index == -1) return;
+    final order = _orders[index];
+    if (!order.canCancel) return;
+
+    final now = DateTime.now();
+    final note = reason.trim().isEmpty
+        ? 'Cancelada por el arrendatario antes del envío.'
+        : 'Motivo: ${reason.trim()}';
+    final updatedShipment = order.shipment.copyWith(
+      timeline: [
+        ...order.shipment.timeline,
+        ShipmentEvent(
+          title: 'Renta cancelada',
+          detail: note,
+          timestamp: now,
+        ),
+      ],
+    );
+    _orders[index] = order.copyWith(
+      isCancelled: true,
+      shipment: updatedShipment,
+    );
     notifyListeners();
   }
 
