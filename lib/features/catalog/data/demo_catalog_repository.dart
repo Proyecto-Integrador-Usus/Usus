@@ -18,7 +18,7 @@ class DemoCatalogRepository extends CatalogRepository {
 
   @override
   Future<RentalProduct> publishFor(String accountEmail, RentalProduct product) async {
-    final created = await addProduct(product);
+    final created = await addProduct(RentalProduct.fromJson({...product.toJson(), 'owner_email':accountEmail.trim().toLowerCase()}));
     (_byOwner[accountEmail.trim().toLowerCase()] ??= []).insert(0, created);
     return created;
   }
@@ -38,6 +38,7 @@ class DemoCatalogRepository extends CatalogRepository {
     final mine = _byOwner[accountEmail.trim().toLowerCase()];
     final index = mine?.indexWhere((item) => item.id == product.id) ?? -1;
     if (mine == null || index < 0) throw StateError('Publicación no encontrada');
+    product = RentalProduct.fromJson({...product.toJson(),'owner_email':accountEmail.trim().toLowerCase()});
     mine[index] = product;
     _products[_products.indexWhere((item) => item.id == product.id)] = product;
     return product;
@@ -53,6 +54,7 @@ class DemoCatalogRepository extends CatalogRepository {
 const demoProducts = <RentalProduct>[
   RentalProduct(
     id: 'p-001',
+    pickupAddress: 'Calle de muestra 10, Centro, Aguascalientes',
     name: 'Taladro percutor profesional',
     description: 'Para perforar madera o mampostería. Incluye empuñadura auxiliar y estuche de transporte.',
     category: RentalCategory.construction,

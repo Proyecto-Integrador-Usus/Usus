@@ -55,7 +55,8 @@ class UserRepository:
         with self._db.transaction() as cur:
             cur.execute(
                 """
-                SELECT u.id_usuario, u.zona, u.correo, u.contrasena_hash, r.nombre_rol
+                SELECT u.id_usuario, u.zona, u.correo, u.contrasena_hash, r.nombre_rol,
+                       u.direccion, u.nombre, u.apellido
                 FROM usuario u
                 JOIN rol r ON r.id_rol = u.id_rol
                 WHERE u.correo = %s

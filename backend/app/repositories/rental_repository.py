@@ -1,4 +1,7 @@
-from app.core.exceptions import NotFoundError
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from app.core.exceptions import ConflictError, NotFoundError
 from app.db.postgres import PostgresDatabase
 from app.schemas.models import RentalCreate, RentalOut, RentalStatusUpdate
 
@@ -13,9 +16,10 @@ class RentalRepository:
         with self._db.transaction() as cur:
             cur.execute(
                 """
-                SELECT precio_dia
+                SELECT precio_dia, id_propietario
                 FROM articulo
-                WHERE id_articulo = %s AND zona = %s FOR UPDATE
+                WHERE id_articulo = %s AND zona = %s AND disponible
+                  AND eliminado_en IS NULL FOR UPDATE
                 """,
                 (data.id_articulo, data.zona),
             )
@@ -24,6 +28,13 @@ class RentalRepository:
                 raise NotFoundError(
                     f"Artículo {data.id_articulo} no encontrado en zona {data.zona}"
                 )
+
+            if data.fecha_inicio < datetime.now(ZoneInfo("America/Mexico_City")).date():
+                raise ConflictError(
+                    "Selecciona hoy o una fecha futura para iniciar la renta."
+                )
+            if art["id_propietario"] == user_id:
+                raise ConflictError("No puedes rentar tu propio artículo.")
 
             cur.execute(
                 """

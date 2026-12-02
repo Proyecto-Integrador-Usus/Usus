@@ -143,3 +143,17 @@ En el teléfono, publicar una foto de cámara y otra de galería, probar denegar
 | Resultado | Se creó `database/migrations/008_owner_rentals_and_return_flow.sql`, se actualizó `database/01_schema.sql`, se añadió `GET /api/v1/rentals/owner` y se extendió `POST /api/v1/shipments/{id}/status` en FastAPI; en Flutter se añadió `OwnerRentalSummary`, el flujo en `RentalsController`/`RestRentalsRepository` y las secciones "Artículos que renté" y "Mis artículos rentados" en `ProfilePage`. |
 | Verificación local | `ruff check app tests` sin errores; `pytest` con 16 pruebas pasando (1 omitida de Postgres) y 69.48% de cobertura; `bandit -r app` con 0 hallazgos. |
 | Commit relacionado | Pendiente de registrar en PR de `feature/owner-rentals-and-return-flow`. |
+
+## 2 de diciembre de 2026 · Validaciones y modalidades de entrega
+
+Rama local `feature/validaciones-entrega-rentas`. El propietario elige si comparte un punto de recolección al publicar o editar. Las publicaciones anteriores quedan con envío a domicilio hasta que su propietario habilite un punto. El registro conserva el domicilio privado de la cuenta y el inicio de sesión lo recupera para entregas. Las fechas inclusivas se pueden cambiar con el calendario del carrito.
+
+Flutter y FastAPI comprueban la propiedad del artículo. PostgreSQL guarda el punto autorizado de cada publicación al confirmar la recolección. Para envío se usa el domicilio del cliente y este confirma manualmente el nodo Norte, Centro o Sur según lo acordado. El pago es una simulación y la aplicación no solicita datos bancarios.
+
+Migración para otros volúmenes de desarrollo:
+
+```bash
+docker exec -i usus-postgres-dev psql -X -1 -v ON_ERROR_STOP=1 -U postgres -d usus_db < database/migrations/009_recoleccion_articulo.sql
+```
+
+Seguimiento en [issue #46](https://github.com/Proyecto-Integrador-Usus/Usus/issues/46). Verificación local: análisis Flutter sin observaciones, 15 pruebas Flutter aprobadas, 17 pruebas del backend aprobadas con 83.39% de cobertura, Ruff sin errores y Bandit sin hallazgos. Se aplicó la migración 009 a PostgreSQL local.

@@ -25,6 +25,9 @@ class RentalProduct {
     required this.rating,
     required this.imageUrl,
     required this.imageIcon,
+    this.pickupAddress = '',
+    this.ownerId,
+    this.ownerEmail,
     this.zona = 'Centro',
     this.isPopular = false,
     this.description = '',
@@ -40,6 +43,9 @@ class RentalProduct {
   final double pricePerDay;
   final String location;
   final String zona;
+  final String pickupAddress;
+  final int? ownerId;
+  final String? ownerEmail;
   final double rating;
   final String imageUrl;
   final IconData imageIcon;
@@ -83,6 +89,9 @@ class RentalProduct {
       name: json['name'] as String? ?? 'Artículo en renta',
       category: category,
       pricePerDay: price is num ? price.toDouble() : 0,
+      pickupAddress: json['pickup_address'] ?? '',
+      ownerId: json['owner_id'],
+      ownerEmail: json['owner_email'],
       zona: json['zona'] as String? ?? 'Centro',
       location: json['location'] as String? ?? 'Ubicación por confirmar',
       rating: rating is num ? rating.toDouble() : 0,
@@ -104,6 +113,9 @@ class RentalProduct {
     'price_per_day': pricePerDay,
     'location': location,
     'zona': zona,
+    'pickup_address': pickupAddress,
+    'owner_id': ownerId,
+    if(ownerEmail != null) 'owner_email': ownerEmail,
     'rating': rating,
     'image_url': imageUrl,
     'image_urls': gallery,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/format/money.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../cart/data/cart_controller.dart';
 import '../../rentals/domain/rental_period.dart';
 import '../domain/rental_product.dart';
 import 'product_photo.dart';
@@ -11,12 +12,20 @@ class ProductDetailsPage extends StatefulWidget {
     super.key,
     required this.product,
     this.addButtonKey,
+    this.owned = false,
+    this.initialMethod = DeliveryMethod.delivery,
+    this.allowPickup = true,
+    this.onMethod,
     required this.signedIn,
     required this.signIn,
   });
 
   final RentalProduct product;
   final Key? addButtonKey;
+  final bool owned;
+  final DeliveryMethod initialMethod;
+  final bool allowPickup;
+  final ValueChanged<DeliveryMethod>? onMethod;
   final bool signedIn;
   final Future<bool> Function() signIn;
 
@@ -25,6 +34,7 @@ class ProductDetailsPage extends StatefulWidget {
 }
 
 class _ProductDetailsPageState extends State<ProductDetailsPage> {
+  late DeliveryMethod method = widget.initialMethod;
   int _photo = 0;
   DateTime? _start;
   DateTime? _end;
@@ -72,8 +82,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     }
   }
 
-  Widget _photoFallback() =>
-      Center(child: Icon(product.imageIcon, size: 72, color: context.colors.secondary));
+  Widget _photoFallback() => Center(
+    child: Icon(product.imageIcon, size: 72, color: context.colors.secondary),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -178,7 +189,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       ),
     );
     final period = _period;
-    final enabled = product.isAvailable && !_continuing;
+    final enabled = !widget.owned && product.isAvailable && !_continuing;
     final rental = Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -242,6 +253,30 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                       ? () => _chooseDate(start: false)
                       : null,
                 ),
+                const SizedBox(height: 12),
+                Text(
+                  'Entrega del pedido',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final option in DeliveryMethod.values)
+                      if (option == DeliveryMethod.delivery ||
+                          (product.pickupAddress.isNotEmpty &&
+                              widget.allowPickup))
+                        ChoiceChip(
+                          label: Text(option.label),
+                          selected: method == option,
+                          onSelected: (_) {
+                            setState(() => method = option);
+                            widget.onMethod?.call(option);
+                          },
+                        ),
+                  ],
+                ),
+                if (method == DeliveryMethod.pickup)
+                  Text(product.pickupAddress),
                 if (enabled && _start != null) ...[
                   const SizedBox(height: 10),
                   Wrap(
@@ -292,7 +327,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                     minimumSize: const Size.fromHeight(48),
                   ),
                   child: Text(
-                    widget.signedIn
+                    widget.owned
+                        ? 'Este artículo es tuyo'
+                        : widget.signedIn
                         ? 'Agregar al carrito'
                         : 'Iniciar sesión para rentar',
                   ),
@@ -400,7 +437,9 @@ class _DateField extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         foregroundColor: context.colors.onSurface,
         disabledForegroundColor: context.colors.onSurfaceVariant,
-        backgroundColor: onTap == null ? context.canvas : context.colors.surfaceContainerLow,
+        backgroundColor: onTap == null
+            ? context.canvas
+            : context.colors.surfaceContainerLow,
         side: BorderSide(color: context.colors.outlineVariant),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

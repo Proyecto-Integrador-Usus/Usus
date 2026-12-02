@@ -1,9 +1,10 @@
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 ZonaType = Literal["Norte", "Centro", "Sur"]
 
@@ -18,6 +19,20 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     rol: Literal["arrendatario", "arrendador"] = "arrendatario"
 
+    @field_validator("nombre", "apellido")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        if len(value.strip()) < 2:
+            raise ValueError("Escribe al menos dos caracteres.")
+        return value.strip()
+
+    @field_validator("correo")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value.strip()):
+            raise ValueError("Escribe un correo válido, por ejemplo nombre@dominio.mx.")
+        return value.strip().lower()
+
 
 class LoginRequest(BaseModel):
     correo: str
@@ -25,6 +40,9 @@ class LoginRequest(BaseModel):
 
 
 class TokenResponse(BaseModel):
+    direccion: str = ""
+    nombre: str = ""
+    apellido: str = ""
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     role: str
@@ -33,6 +51,7 @@ class TokenResponse(BaseModel):
 
 
 class ProductOut(BaseModel):
+    owner_id: int | None = None
     id: str
     name: str
     category: str
@@ -42,6 +61,7 @@ class ProductOut(BaseModel):
     rating: float = 0.0
     image_url: str = ""
     image_urls: list[str] = Field(default_factory=list)
+    pickup_address: str = Field(default="", max_length=500)
     is_popular: bool = False
     description: str = ""
     deposit: float = 0.0
@@ -59,9 +79,18 @@ class ProductCreate(BaseModel):
     deposit: float = Field(default=0.0, ge=0)
     condition: str = "Buen estado"
     is_available: bool = True
+    pickup_address: str = Field(default="", max_length=500)
     is_popular: bool = False
     image_url: str = ""
     image_urls: list[str] = Field(default_factory=list, max_length=6)
+
+    @field_validator("pickup_address")
+    @classmethod
+    def valid_pickup(cls, value: str) -> str:
+        value = value.strip()
+        if value and len(value) < 8:
+            raise ValueError("Indica calle y número del punto de recolección.")
+        return value
 
 
 class RentalCreate(BaseModel):

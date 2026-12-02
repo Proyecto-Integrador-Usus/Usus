@@ -1,5 +1,7 @@
 import hashlib
+from datetime import datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.db.postgres import PostgresDatabase
@@ -27,7 +29,8 @@ def checkout(db: PostgresDatabase, user_id: int, data: CheckoutRequest) -> list[
 
         # Orden estable de bloqueos para carritos con artículos compartidos.
         cur.execute(
-            "SELECT id_articulo, zona, precio_dia, deposito FROM articulo "
+            "SELECT id_articulo, zona, precio_dia, deposito, id_propietario, "
+            "punto_recoleccion FROM articulo "
             "WHERE id_articulo=ANY(%s) AND disponible AND eliminado_en IS NULL "
             "ORDER BY id_articulo, zona FOR UPDATE",
             ([item.id_articulo for item in data.items],),
@@ -39,6 +42,15 @@ def checkout(db: PostgresDatabase, user_id: int, data: CheckoutRequest) -> list[
             product = products.get((item.id_articulo, item.zona))
             if not product:
                 raise NotFoundError("El artículo ya no está disponible")
+            if product["id_propietario"] == user_id:
+                raise ConflictError("No puedes rentar tu propio artículo.")
+            pickup = data.tipo_envio == "recoleccion_sucursal"
+            if pickup and not product["punto_recoleccion"]:
+                raise ConflictError("Este artículo solo admite envío a domicilio.")
+            if item.fecha_inicio < datetime.now(ZoneInfo("America/Mexico_City")).date():
+                raise ConflictError(
+                    "Selecciona hoy o una fecha futura para iniciar la renta."
+                )
             days = (item.fecha_fin - item.fecha_inicio).days + 1
             if days <= 0:
                 raise ConflictError("Periodo de renta inválido")
@@ -81,10 +93,10 @@ def checkout(db: PostgresDatabase, user_id: int, data: CheckoutRequest) -> list[
                     rental_id,
                     item.zona,
                     data.tipo_envio,
-                    data.direccion,
+                    product["punto_recoleccion"] if pickup else data.direccion,
                     freight,
                     data.instrucciones,
-                    data.zona_entrega,
+                    item.zona if pickup else data.zona_entrega,
                 ),
             )
             ids.append(rental_id)

@@ -52,7 +52,10 @@ async def test_publish_then_read_photo_from_another_client():
         assert created.json()["image_urls"] == [ref, remote_url]
         digest, content = cursor.execute.call_args_list[1].args[1]
         assert ref == f"/api/v1/product-images/{digest}"
-        assert cursor.execute.call_args_list[2].args[1][-2:] == (ref, [ref, remote_url])
+        assert cursor.execute.call_args_list[2].args[1][-3:-1] == (
+            ref,
+            [ref, remote_url],
+        )
         cursor.fetchone.side_effect = [{"contenido": content}, None]
         async with httpx.AsyncClient(
             transport=transport, base_url="http://web"

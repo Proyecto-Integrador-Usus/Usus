@@ -28,7 +28,8 @@ void main() {
       cart.addProduct(product, period: one);
       expect(cart.items.length, 2);
       expect(cart.rentalSubtotal, product.pricePerDay * 4);
-      cart.removeProduct(cart.items.first.lineId);
+      cart.changePeriod(cart.items.first.lineId, two);
+      expect(cart.items.single.quantity, 3);
       expect(cart.items.single.period?.days, 2);
       cart.dispose();
     },

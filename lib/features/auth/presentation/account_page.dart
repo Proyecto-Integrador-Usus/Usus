@@ -193,7 +193,7 @@ class _AccountPageState extends State<AccountPage> {
     String autofill,
   ) => TextFormField(
     controller: controller,
-    validator: _required,
+    validator: (v) => (v??'').trim().length < 2 ? 'Escribe al menos 2 caracteres.' : (v??'').trim().length>80 ? 'Usa hasta 80 caracteres.' : null,
     autofillHints: [autofill],
     textInputAction: TextInputAction.next,
     textCapitalization: TextCapitalization.words,
@@ -265,6 +265,7 @@ class _AccountPageState extends State<AccountPage> {
                 decoration: const InputDecoration(
                   labelText: 'Dirección',
                   hintText: 'Calle, número, colonia y ciudad',
+                  helperText: 'Domicilio privado para tus entregas.',
                 ),
                 validator: _required,
               ),

@@ -109,7 +109,9 @@ void main() {
         // Con sesión iniciada, el botón de carrito es visible.
         expect(find.byTooltip('Carrito'), findsOneWidget);
 
-        final add = find.widgetWithText(OutlinedButton, 'Agregar al carrito').first;
+        final add = find
+            .widgetWithText(OutlinedButton, 'Agregar al carrito')
+            .first;
         await tester.ensureVisible(add);
         final start = tester.getCenter(add);
         final end = tester.getCenter(find.byTooltip('Carrito'));
@@ -130,9 +132,22 @@ void main() {
         expect(find.text('Taladro percutor profesional'), findsOneWidget);
         expect(find.text('\$180 MXN'), findsWidgets);
 
-        // Aumentar días de renta a 2 días.
-        await tap(find.byTooltip('Aumentar Días'));
-        expect(find.text('2 días'), findsOneWidget);
+        await tap(find.textContaining(' · 1 día').first);
+        expect(find.byType(DateRangePickerDialog), findsOneWidget);
+        final picker = find.byType(DateRangePickerDialog);
+        final today = tester.widget<DateRangePickerDialog>(picker).firstDate;
+        final locale = MaterialLocalizations.of(tester.element(picker));
+        await tap(find.byTooltip(locale.inputDateModeButtonLabel));
+        final dates = find.descendant(
+          of: picker,
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(
+          dates.last,
+          locale.formatCompactDate(today.add(const Duration(days: 1))),
+        );
+        await tap(find.text('Aplicar'));
+        expect(find.textContaining(' · 2 días'), findsOneWidget);
         expect(find.text('\$360 MXN'), findsWidgets);
 
         // Vaciar carrito.
@@ -141,8 +156,13 @@ void main() {
 
         await tap(find.byTooltip('Volver al inicio'));
         tester.platformDispatcher.accessibilityFeaturesTestValue =
-            FakeAccessibilityFeatures(disableAnimations: wide, reduceMotion: !wide);
-        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+            FakeAccessibilityFeatures(
+              disableAnimations: wide,
+              reduceMotion: !wide,
+            );
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
         await tester.pump();
         await tester.ensureVisible(add);
         await tester.tap(add);
@@ -166,17 +186,19 @@ void main() {
             : const Size(390, 844);
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        await tester.pumpWidget(UsusApp(
-          auth: DemoAuthRepository(),
-          catalogRepository: RestCatalogRepository(
-            baseUrl: 'http://localhost/api/v1',
-            getJson: (_) async => [],
-            postJson: (_, body) async {
-              expect(body['category'], 'other');
-              return {...body, 'id': '210'};
-            },
+        await tester.pumpWidget(
+          UsusApp(
+            auth: DemoAuthRepository(),
+            catalogRepository: RestCatalogRepository(
+              baseUrl: 'http://localhost/api/v1',
+              getJson: (_) async => [],
+              postJson: (_, body) async {
+                expect(body['category'], 'other');
+                return {...body, 'id': '210'};
+              },
+            ),
           ),
-        ));
+        );
         await tester.pumpAndSettle();
 
         Future<void> tap(Finder target) async {
@@ -286,19 +308,9 @@ void main() {
 
         // Pantalla de Checkout / Pago.
         expect(find.text('Finalizar y pagar renta'), findsOneWidget);
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'Número de tarjeta'),
-          '4111222233334444',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'Vencimiento'),
-          '12/28',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'CVV'),
-          '123',
-        );
-        await tap(find.text('Confirmar y pagar'));
+        expect(find.text('Pago de demostración'), findsOneWidget);
+        expect(find.text('Número de tarjeta'), findsNothing);
+        await tap(find.text('Confirmar renta demo'));
 
         // Pantalla de Envío estilo Mercado Libre y botón de volver al inicio.
         expect(find.byTooltip('Volver al inicio'), findsOneWidget);
@@ -333,10 +345,7 @@ void main() {
           'Faltaba una extensión en la caja.',
         );
         await tap(find.text('Enviar reporte'));
-        expect(
-          find.text('Faltaba una extensión en la caja.'),
-          findsOneWidget,
-        );
+        expect(find.text('Faltaba una extensión en la caja.'), findsOneWidget);
 
         await tap(find.byTooltip('Volver al inicio'));
         await tap(find.byTooltip('Mi perfil'));

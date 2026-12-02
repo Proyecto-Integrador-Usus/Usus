@@ -43,7 +43,7 @@ class ProductRepository:
 
         query = f"""
             SELECT
-                a.id_articulo,
+                a.id_articulo, a.id_propietario, a.punto_recoleccion,
                 a.nombre,
                 c.slug AS category,
                 a.precio_dia,
@@ -71,6 +71,8 @@ class ProductRepository:
         return [
             ProductOut(
                 id=str(row["id_articulo"]),
+                owner_id=row.get("id_propietario"),
+                pickup_address=row.get("punto_recoleccion", ""),
                 name=row["nombre"],
                 category=row["category"],
                 price_per_day=float(row["precio_dia"]),
@@ -158,7 +160,7 @@ class ProductRepository:
                 cur.execute(
                     "UPDATE articulo SET nombre=%s, descripcion=%s, precio_dia=%s, "
                     "deposito=%s, id_categoria=%s, estado=%s, "
-                    "image_url=%s, image_urls=%s, disponible=%s "
+                    "image_url=%s, image_urls=%s, disponible=%s, punto_recoleccion=%s "
                     "WHERE id_articulo=%s AND zona=%s AND id_propietario=%s",
                     (
                         data.name,
@@ -170,6 +172,7 @@ class ProductRepository:
                         cover,
                         gallery,
                         data.is_available,
+                        data.pickup_address,
                         product_id,
                         existing["zona"],
                         owner_id,
@@ -182,9 +185,9 @@ class ProductRepository:
                     INSERT INTO articulo (
                         id_propietario, id_categoria, zona, ubicacion, nombre,
                         descripcion, precio_dia, deposito, estado, disponible,
-                        es_popular, image_url, image_urls
+                        es_popular, image_url, image_urls, punto_recoleccion
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING id_articulo
                     """,
                     (
@@ -201,12 +204,15 @@ class ProductRepository:
                         data.is_popular,
                         cover,
                         gallery,
+                        data.pickup_address,
                     ),
                 )
                 new_id = cur.fetchone()["id_articulo"]
 
         return ProductOut(
             id=str(new_id),
+            owner_id=owner_id,
+            pickup_address=data.pickup_address,
             name=data.name,
             category=cat["slug"],
             price_per_day=data.price_per_day,

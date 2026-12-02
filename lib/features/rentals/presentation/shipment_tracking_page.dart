@@ -631,7 +631,7 @@ class _OrderPaymentCard extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            'Folio ${p.idPago} · Ref: ${p.referencia} · ${formatTime(p.fechaPago)}',
+            'Pago demo · Folio ${p.idPago} · ${formatTime(p.fechaPago)}',
             style: TextStyle(fontSize: 11, color: context.colors.onSurfaceVariant),
           ),
           const SizedBox(height: 10),
