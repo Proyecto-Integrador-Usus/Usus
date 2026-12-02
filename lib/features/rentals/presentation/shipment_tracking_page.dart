@@ -84,6 +84,180 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
     }
   }
 
+  Future<void> _openModifyDaysDialog(RentalOrder order) async {
+    final currentDays =
+        order.items.isNotEmpty ? order.items.first.days : 1;
+    final minDays =
+        order.shipment.stage == ShipmentStage.preparing ? 1 : currentDays;
+    var selectedDays = currentDays;
+
+    final confirmed = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final dailyRate = order.items.fold<double>(
+            0,
+            (sum, item) => sum + item.product.pricePerDay * item.quantity,
+          );
+          final previewTotal = (dailyRate * selectedDays) + order.shippingCost;
+          return AlertDialog(
+            backgroundColor: context.colors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            title: const Text(
+              'Modificar días de renta',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  minDays > 1
+                      ? 'Como la renta ya está en curso, puedes extender los días desde aquí.'
+                      : 'Ajusta el número de días antes de que salga el pedido.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Menos días',
+                      onPressed: selectedDays > minDays
+                          ? () => setDialogState(() => selectedDays--)
+                          : null,
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Text(
+                        '$selectedDays ${selectedDays == 1 ? 'día' : 'días'}',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Más días',
+                      onPressed: () => setDialogState(() => selectedDays++),
+                      icon: const Icon(Icons.add_circle_outline_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Nuevo total estimado: ${pesos(previewTotal)}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: selectedDays == currentDays
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(selectedDays),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.mustard,
+                  foregroundColor: AppColors.espresso,
+                ),
+                child: const Text('Guardar cambios'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (confirmed != null && mounted) {
+      final saved = await _save(
+        () => widget.rentals.updateOrderDays(order.idRenta, confirmed),
+      );
+      if (!saved || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 3),
+          content: Text(
+            'Duración actualizada a $confirmed ${confirmed == 1 ? 'día' : 'días'}.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openCancelDialog(RentalOrder order) async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: context.colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        title: const Text(
+          'Cancelar renta',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              '¿Seguro que deseas cancelar esta renta? Los artículos volverán a quedar disponibles.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              decoration: const InputDecoration(
+                labelText: 'Motivo (opcional)',
+                hintText: 'Ej. Cambio de fecha del evento',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Volver'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text('Confirmar cancelación'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonController.text;
+    reasonController.dispose();
+
+    if (confirmed == true && mounted) {
+      final saved = await _save(
+        () => widget.rentals.cancelOrder(order.idRenta, reason: reason),
+      );
+      if (!saved || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 3),
+          content: Text('Renta cancelada.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _submitReview(RentalOrder order) async {
     final comment = _reviewController.text.trim();
     if (comment.length < 4) {
@@ -163,6 +337,7 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
                     onAdvance:
                         _saving ||
                             order.isFinalized ||
+                            order.isCancelled ||
                             (widget.rentals.remote != null &&
                                 !order.canAdvanceShipment)
                         ? null
@@ -187,6 +362,18 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
                     order: order,
                     formatTime: _formatDateTime,
                   ),
+                  if (order.canModifyDays || order.canCancel) ...[
+                    const SizedBox(height: 16),
+                    _ManageRentalCard(
+                      order: order,
+                      onModifyDays: order.canModifyDays && !_saving
+                          ? () => _openModifyDaysDialog(order)
+                          : null,
+                      onCancelOrder: order.canCancel && !_saving
+                          ? () => _openCancelDialog(order)
+                          : null,
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   _ReviewCard(
                     order: order,
@@ -292,7 +479,7 @@ class _ShipmentHeroCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  stage.label,
+                  order.isCancelled ? 'Cancelada' : stage.label,
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -983,6 +1170,74 @@ class _ReportDialogState extends State<_ReportDialog> {
           child: const Text('Enviar reporte'),
         ),
       ],
+    );
+  }
+}
+
+class _ManageRentalCard extends StatelessWidget {
+  const _ManageRentalCard({
+    required this.order,
+    required this.onModifyDays,
+    required this.onCancelOrder,
+  });
+
+  final RentalOrder order;
+  final VoidCallback? onModifyDays;
+  final VoidCallback? onCancelOrder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: context.colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Gestionar renta',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            order.canCancel
+                ? 'Puedes ajustar los días o cancelar antes de que salga el pedido.'
+                : 'La renta ya está en curso; aún puedes extender los días.',
+            style: TextStyle(
+              fontSize: 12,
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              if (onModifyDays != null)
+                OutlinedButton.icon(
+                  onPressed: onModifyDays,
+                  icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+                  label: const Text('Modificar días'),
+                ),
+              if (onCancelOrder != null)
+                OutlinedButton.icon(
+                  onPressed: onCancelOrder,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  icon: const Icon(Icons.cancel_outlined, size: 18),
+                  label: const Text('Cancelar renta'),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

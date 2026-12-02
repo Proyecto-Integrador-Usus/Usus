@@ -150,6 +150,7 @@ class RentalOrder {
     required this.shipment,
     this.serverStatus,
     this.canAdvanceShipment = false,
+    this.isCancelled = false,
     this.review,
     this.reports = const [],
   });
@@ -157,6 +158,7 @@ class RentalOrder {
   final String idRenta;
   final String? serverStatus;
   final bool canAdvanceShipment;
+  final bool isCancelled;
   final DateTime createdAt;
   final List<CartItem> items;
   final double rentalSubtotal;
@@ -169,11 +171,19 @@ class RentalOrder {
   final List<RentalReport> reports;
 
   bool get isFinalized => shipment.stage == ShipmentStage.completed;
+  bool get canCancel =>
+      !isCancelled && shipment.stage == ShipmentStage.preparing;
+  bool get canModifyDays =>
+      !isCancelled &&
+      (shipment.stage == ShipmentStage.preparing ||
+          shipment.stage == ShipmentStage.inTransit ||
+          shipment.stage == ShipmentStage.delivered);
 
   int get totalUnits =>
       items.fold(0, (sum, item) => sum + item.quantity);
 
   String get estadoRenta {
+    if (isCancelled) return 'Cancelada';
     if (serverStatus != null) return serverStatus!;
     if (reports.isNotEmpty && !isFinalized) return 'Con reporte';
     return switch (shipment.stage) {
@@ -186,6 +196,10 @@ class RentalOrder {
   }
 
   RentalOrder copyWith({
+    List<CartItem>? items,
+    double? rentalSubtotal,
+    double? totalAmount,
+    bool? isCancelled,
     RentalShipment? shipment,
     RentalReview? review,
     List<RentalReport>? reports,
@@ -194,12 +208,13 @@ class RentalOrder {
       idRenta: idRenta,
       serverStatus: serverStatus,
       canAdvanceShipment: canAdvanceShipment,
+      isCancelled: isCancelled ?? this.isCancelled,
       createdAt: createdAt,
-      items: items,
-      rentalSubtotal: rentalSubtotal,
+      items: items ?? this.items,
+      rentalSubtotal: rentalSubtotal ?? this.rentalSubtotal,
       shippingCost: shippingCost,
       depositTotal: depositTotal,
-      totalAmount: totalAmount,
+      totalAmount: totalAmount ?? this.totalAmount,
       payment: payment,
       shipment: shipment ?? this.shipment,
       review: review ?? this.review,

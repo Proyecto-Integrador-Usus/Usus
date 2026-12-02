@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/validation/form_validators.dart';
 import '../../auth/data/auth_repository.dart';
 import '../data/catalog_repository.dart';
 import '../domain/rental_product.dart';
@@ -813,7 +814,7 @@ class _FormDetailsCard extends StatelessWidget {
                 labelText: 'Título del artículo',
                 hintText: 'Ej. Juego de 10 sillas plegables reforzadas',
               ),
-              validator: (v) => validateRequired(v, minLength: 3),
+              validator: FormValidators.productTitle,
               onChanged: (_) => onFieldChanged(),
             ),
             const SizedBox(height: 14),
@@ -956,7 +957,7 @@ class _FormDetailsCard extends StatelessWidget {
                 labelText: 'Zona o colonia visible en el catálogo',
                 hintText: 'Ej. Zona Centro, Aguascalientes',
               ),
-              validator: (v) => validateRequired(v, minLength: 3),
+              validator: FormValidators.productTitle,
               onChanged: (_) => onFieldChanged(),
             ),
             const SizedBox(height: 8),

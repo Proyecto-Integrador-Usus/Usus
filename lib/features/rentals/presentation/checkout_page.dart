@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/format/money.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/validation/form_validators.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../cart/data/cart_controller.dart';
 import '../data/rentals_controller.dart';
@@ -33,6 +35,17 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final _instructions = TextEditingController();
   String? _zonaNodo;
   PaymentMethod _paymentMethod = PaymentMethod.card;
+  late final TextEditingController _cardHolder = TextEditingController(
+    text: '${widget.account.firstName} ${widget.account.lastName}'.trim(),
+  );
+  final _cardNumber = TextEditingController();
+  final _cardExpiry = TextEditingController();
+  final _cardCvv = TextEditingController();
+  String _installments = '1 pago de contado';
+
+  final _speiBank = TextEditingController();
+  final _speiReference = TextEditingController();
+  String _cashOption = 'Pago en OXXO con referencia';
 
   bool _acceptedTerms = true;
   bool _submitting = false;
@@ -42,8 +55,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   @override
   void dispose() {
-    _address.dispose();
-    _instructions.dispose();
+    for (final c in [
+      _address,
+      _instructions,
+      _cardHolder,
+      _cardNumber,
+      _cardExpiry,
+      _cardCvv,
+      _speiBank,
+      _speiReference,
+    ]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -73,6 +96,25 @@ class _CheckoutPageState extends State<CheckoutPage> {
       _termsError = null;
     });
 
+    final String paymentDetail;
+    final String paymentReference;
+    switch (_paymentMethod) {
+      case PaymentMethod.card:
+        final digits = _cardNumber.text.replaceAll(RegExp(r'\D'), '');
+        final last4 = digits.length >= 4
+            ? digits.substring(digits.length - 4)
+            : digits;
+        paymentDetail = 'Terminación •••• $last4 ($_installments)';
+        paymentReference = 'DEMO-$last4-${DateTime.now().millisecond}';
+      case PaymentMethod.transfer:
+        paymentDetail = 'SPEI desde ${_speiBank.text.trim()}';
+        paymentReference = _speiReference.text.trim();
+      case PaymentMethod.cash:
+        paymentDetail = _cashOption;
+        paymentReference =
+            'OXXO-${DateTime.now().millisecondsSinceEpoch % 1000000}';
+    }
+
     late final RentalOrder order;
     try {
       order = await widget.rentals.createOrder(
@@ -90,8 +132,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
         depositTotal: widget.cart.depositTotal,
         totalAmount: widget.cart.total,
         paymentMethod: _paymentMethod,
-        paymentDetail: 'Pago simulado',
-        paymentReference: 'DEMO',
+        paymentDetail: paymentDetail,
+        paymentReference: paymentReference,
       );
     } catch (error) {
       if (!mounted) return;
@@ -178,34 +220,21 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       : null,
                 ),
                 const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Pago de demostración',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const Text(
-                          'Elige un método para simular el pago. No se realizará ningún cargo.',
-                        ),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final m in PaymentMethod.values)
-                              ChoiceChip(
-                                label: Text(m.label),
-                                selected: _paymentMethod == m,
-                                onSelected: (_) =>
-                                    setState(() => _paymentMethod = m),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                _PaymentSectionCard(
+                  selectedMethod: _paymentMethod,
+                  onMethodChanged: (m) => setState(() => _paymentMethod = m),
+                  cardHolder: _cardHolder,
+                  cardNumber: _cardNumber,
+                  cardExpiry: _cardExpiry,
+                  cardCvv: _cardCvv,
+                  installments: _installments,
+                  totalAmount: cart.total,
+                  onInstallmentsChanged: (v) =>
+                      setState(() => _installments = v),
+                  speiBank: _speiBank,
+                  speiReference: _speiReference,
+                  cashOption: _cashOption,
+                  onCashOptionChanged: (v) => setState(() => _cashOption = v),
                 ),
                 const SizedBox(height: 14),
                 Material(
@@ -565,4 +594,339 @@ class _RowSummary extends StatelessWidget {
       ),
     ],
   );
+}
+
+class _PaymentSectionCard extends StatelessWidget {
+  const _PaymentSectionCard({
+    required this.selectedMethod,
+    required this.onMethodChanged,
+    required this.cardHolder,
+    required this.cardNumber,
+    required this.cardExpiry,
+    required this.cardCvv,
+    required this.installments,
+    required this.totalAmount,
+    required this.onInstallmentsChanged,
+    required this.speiBank,
+    required this.speiReference,
+    required this.cashOption,
+    required this.onCashOptionChanged,
+  });
+
+  final PaymentMethod selectedMethod;
+  final ValueChanged<PaymentMethod> onMethodChanged;
+  final TextEditingController cardHolder;
+  final TextEditingController cardNumber;
+  final TextEditingController cardExpiry;
+  final TextEditingController cardCvv;
+  final String installments;
+  final double totalAmount;
+  final ValueChanged<String> onInstallmentsChanged;
+  final TextEditingController speiBank;
+  final TextEditingController speiReference;
+  final String cashOption;
+  final ValueChanged<String> onCashOptionChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: context.colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: RadioGroup<PaymentMethod>(
+          groupValue: selectedMethod,
+          onChanged: (value) {
+            if (value != null) onMethodChanged(value);
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.payments_outlined, size: 20),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      '2. Forma de pago',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Modo demo',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (final method in PaymentMethod.values) ...[
+                RadioListTile<PaymentMethod>(
+                  value: method,
+                  activeColor: AppColors.mustard,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    method.label,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  subtitle: Text(
+                    method.subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (selectedMethod == method) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: switch (method) {
+                      PaymentMethod.card => _CardFields(
+                          cardHolder: cardHolder,
+                          cardNumber: cardNumber,
+                          cardExpiry: cardExpiry,
+                          cardCvv: cardCvv,
+                          installments: installments,
+                          totalAmount: totalAmount,
+                          onInstallmentsChanged: onInstallmentsChanged,
+                        ),
+                      PaymentMethod.transfer => _SpeiFields(
+                          speiBank: speiBank,
+                          speiReference: speiReference,
+                        ),
+                      PaymentMethod.cash => _CashFields(
+                          cashOption: cashOption,
+                          onChanged: onCashOptionChanged,
+                        ),
+                    },
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CardFields extends StatelessWidget {
+  const _CardFields({
+    required this.cardHolder,
+    required this.cardNumber,
+    required this.cardExpiry,
+    required this.cardCvv,
+    required this.installments,
+    required this.totalAmount,
+    required this.onInstallmentsChanged,
+  });
+
+  final TextEditingController cardHolder;
+  final TextEditingController cardNumber;
+  final TextEditingController cardExpiry;
+  final TextEditingController cardCvv;
+  final String installments;
+  final double totalAmount;
+  final ValueChanged<String> onInstallmentsChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final msi3 = pesos(totalAmount / 3);
+    final options = [
+      '1 pago de contado',
+      if (totalAmount >= 500) '3 meses sin intereses ($msi3 / mes)',
+    ];
+    final currentInstallment =
+        options.contains(installments) ? installments : options.first;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.canvas,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: context.colors.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          TextFormField(
+            controller: cardHolder,
+            textCapitalization: TextCapitalization.words,
+            validator: (v) =>
+                FormValidators.personName(v, fieldName: 'nombre del titular'),
+            decoration: const InputDecoration(
+              labelText: 'Nombre como aparece en la tarjeta',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: cardNumber,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(16),
+            ],
+            validator: FormValidators.cardNumber,
+            decoration: const InputDecoration(
+              labelText: 'Número de tarjeta',
+              hintText: '16 dígitos',
+              prefixIcon: Icon(Icons.credit_card_rounded, size: 19),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: cardExpiry,
+                  keyboardType: TextInputType.datetime,
+                  inputFormatters: [LengthLimitingTextInputFormatter(5)],
+                  validator: FormValidators.cardExpiry,
+                  decoration: const InputDecoration(
+                    labelText: 'Vencimiento',
+                    hintText: 'MM/AA',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  controller: cardCvv,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(4),
+                  ],
+                  validator: FormValidators.cardCvv,
+                  decoration: const InputDecoration(
+                    labelText: 'CVV',
+                    hintText: '3 o 4 dígitos',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: currentInstallment,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Mensualidades'),
+            items: [
+              for (final option in options)
+                DropdownMenuItem(
+                  value: option,
+                  child: Text(option, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (v) {
+              if (v != null) onInstallmentsChanged(v);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SpeiFields extends StatelessWidget {
+  const _SpeiFields({
+    required this.speiBank,
+    required this.speiReference,
+  });
+
+  final TextEditingController speiBank;
+  final TextEditingController speiReference;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.canvas,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: context.colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'CLABE: 6461 8011 0400 0000 18 · STP (USUS Pagos)',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: speiBank,
+            validator: FormValidators.speiBank,
+            decoration: const InputDecoration(
+              labelText: 'Banco de origen',
+              hintText: 'Ej. BBVA, Banorte, Nu',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: speiReference,
+            validator: FormValidators.speiReference,
+            decoration: const InputDecoration(
+              labelText: 'Clave de rastreo o referencia',
+              hintText: 'Ej. SPEI-20261202-001',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CashFields extends StatelessWidget {
+  const _CashFields({
+    required this.cashOption,
+    required this.onChanged,
+  });
+
+  final String cashOption;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const options = [
+      'Pago en OXXO con referencia',
+      'Pago contra entrega / al recoger',
+    ];
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.canvas,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: context.colors.outlineVariant),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final opt in options)
+            ChoiceChip(
+              label: Text(opt),
+              selected: cashOption == opt,
+              selectedColor: AppColors.mustard.withValues(alpha: 0.3),
+              backgroundColor: context.colors.surface,
+              onSelected: (_) => onChanged(opt),
+            ),
+        ],
+      ),
+    );
+  }
 }
