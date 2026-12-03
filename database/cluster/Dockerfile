@@ -12,7 +12,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY entrypoint.sh /usr/local/bin/patroni-entrypoint.sh
-RUN chmod +x /usr/local/bin/patroni-entrypoint.sh \
+RUN sed -i 's/\r$//' /usr/local/bin/patroni-entrypoint.sh \
+    && chmod +x /usr/local/bin/patroni-entrypoint.sh \
     && mkdir -p /var/lib/postgresql/patroni /var/lib/postgresql/certs /etc/patroni/certs \
     && chown -R postgres:postgres /var/lib/postgresql /etc/patroni
 
