@@ -163,3 +163,9 @@ Seguimiento en [issue #46](https://github.com/Proyecto-Integrador-Usus/Usus/issu
 Se abrió el issue #54 y se comprobó el estado inicial de SSH y Tailscale en Mint.
 La guía de preparación y verificación está en [SSH de Juan a Mint](docs/seguridad/ssh-linux-mint.md).
 Juan comprobó desde Windows el acceso con su llave y el rechazo del intento por contraseña.
+
+## 3 de diciembre de 2026 · Prueba temporal del firewall en Mint
+
+Seguimiento en [issue #56](https://github.com/Proyecto-Integrador-Usus/Usus/issues/56). Se aplicó una regla temporal de nftables sobre Wi-Fi y Ethernet para los puertos TCP 22, 2379, 2380, 5432 y 8008. Los tres miembros de etcd respondieron a la comprobación de salud durante la primera ventana. En la repetición, Juan comunicó una conexión SSH nueva por Tailscale que devolvió el usuario y el nombre del equipo esperado. Tras los cinco minutos, Omar comprobó que la tabla temporal ya no existía.
+
+La prueba negativa desde otro dispositivo en la LAN, la configuración permanente y la verificación posterior de la replicación y del catálogo quedan pendientes. UFW estaba inactivo durante la prueba.
