@@ -59,6 +59,7 @@ AllowUsers brutaldeath@100.79.198.101
 
 ```bash
 sudo apt update && sudo apt install openssh-server
+sudo install -d -o root -g root -m 0755 /run/sshd &&
 sudo /usr/sbin/sshd -t && sudo systemctl enable --now ssh
 sudo /usr/sbin/sshd -T | grep -E '^(authenticationmethods|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication|permitrootlogin|allowusers) '
 sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
@@ -87,5 +88,8 @@ segunda prueba indica un problema de conectividad y no acredita el rechazo
 por método de autenticación. Omar puede corroborar el acceso con
 `sudo journalctl -u ssh --since '15 minutes ago' --no-pager`.
 
-**Estado de la evidencia:** instalación, configuración efectiva y ambas pruebas
-desde Windows pendientes de ejecución por el equipo.
+## Resultado del 3 de diciembre de 2026
+
+Juan aceptó la huella ED25519 que coincidía con la obtenida en Mint. Desde PowerShell, la conexión con su llave permitió ejecutar `whoami` y `hostname` y confirmar la cuenta y el equipo de destino. En un segundo intento, al deshabilitar la autenticación por llave en el cliente y solicitar contraseña, el servidor respondió `Permission denied (publickey)`.
+
+Durante la instalación, la primera comprobación de configuración indicó que faltaba `/run/sshd`. La guía incluye la creación de ese directorio antes de validar la configuración. UFW figuraba inactivo en la consulta previa a las pruebas.

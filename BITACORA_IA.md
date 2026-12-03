@@ -162,4 +162,4 @@ Seguimiento en [issue #46](https://github.com/Proyecto-Integrador-Usus/Usus/issu
 
 Se abrió el issue #54 y se comprobó el estado inicial de SSH y Tailscale en Mint.
 La guía de preparación y verificación está en [SSH de Juan a Mint](docs/seguridad/ssh-linux-mint.md).
-Quedan pendientes la autorización local de la llave, la instalación y las pruebas desde Windows.
+Juan comprobó desde Windows el acceso con su llave y el rechazo del intento por contraseña.
