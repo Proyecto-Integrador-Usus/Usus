@@ -157,3 +157,9 @@ docker exec -i usus-postgres-dev psql -X -1 -v ON_ERROR_STOP=1 -U postgres -d us
 ```
 
 Seguimiento en [issue #46](https://github.com/Proyecto-Integrador-Usus/Usus/issues/46). Verificación local: análisis Flutter sin observaciones, 15 pruebas Flutter aprobadas, 17 pruebas del backend aprobadas con 83.39% de cobertura, Ruff sin errores y Bandit sin hallazgos. Se aplicó la migración 009 a PostgreSQL local.
+
+## 3 de diciembre de 2026 · Administración remota de Mint
+
+Se abrió el issue #54 y se comprobó el estado inicial de SSH y Tailscale en Mint.
+La guía de preparación y verificación está en [SSH de Juan a Mint](docs/seguridad/ssh-linux-mint.md).
+Juan comprobó desde Windows el acceso con su llave y el rechazo del intento por contraseña.
