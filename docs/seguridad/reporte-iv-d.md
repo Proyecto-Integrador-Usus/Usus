@@ -1,16 +1,16 @@
 # Reporte de Seguridad del Proyecto Integrador
 
-Verificación del 4 de diciembre de 2026 en Windows (Juan) y Linux Mint (Omar). Los rótulos resumen los siete criterios de trabajo del apartado IV.d, pp. 4–5. Seguimiento en [issue #61](https://github.com/Proyecto-Integrador-Usus/Usus/issues/61), [issue #42](https://github.com/Proyecto-Integrador-Usus/Usus/issues/42) y [PR #59](https://github.com/Proyecto-Integrador-Usus/Usus/pull/59).
+Verificación del 4 de diciembre de 2026 en Windows (Juan) y Linux Mint (Omar). Los rótulos siguen el orden de los siete criterios del apartado IV.d, pp. 4–5, de los *Lineamientos del Proyecto Integrador*, versión 5. Seguimiento en [issue #61](https://github.com/Proyecto-Integrador-Usus/Usus/issues/61), [PR #62](https://github.com/Proyecto-Integrador-Usus/Usus/pull/62), [issue #42](https://github.com/Proyecto-Integrador-Usus/Usus/issues/42) y [PR #59](https://github.com/Proyecto-Integrador-Usus/Usus/pull/59).
 
 | Criterio | Evidencia identificable | Estado |
 | --- | --- | --- |
 | 1. Análisis de riesgos CIA e IA | [Matriz CIA + IA](../../documentation/ANALISIS_RIESGOS.md), con el caso de pérdida de conectividad de etcd y su verificación. | Documentado. |
-| 2. Red, NAT, VPN y firewall | [Puertos, NAT y orígenes](red-y-https.md#puertos-nat-y-orígenes), [SSH por Tailscale](ssh-linux-mint.md) y [arranque del clúster](#arranque-y-salud). | Mint verificado. Queda por adjuntar la política efectiva de Windows, tailnet y router. |
-| 3. Autenticación, roles y mitigación de fuerza bruta | [SSH con llave y rechazo por contraseña](ssh-linux-mint.md), [roles de FastAPI](red-y-https.md#roles-de-la-api), [verificación anónima 401](#arranque-y-salud) y [Fail2ban](https://github.com/Proyecto-Integrador-Usus/Usus/pull/59). | Evidencias disponibles. Revisión de Fail2ban pendiente. |
-| 4. Criptografía de datos y respaldos | [Bitácora de Argon2id, Fernet y Ed25519](../../BITACORA_IA.md#1-de-diciembre-de-2026--rentas-móviles-y-controles-de-seguridad), [prueba de respaldo modificado](../../backend/tests/test_crypto_and_access.py). | Evidencia histórica y prueba en código. |
-| 5. HTTPS de la web y la API | [Procedimiento por FQDN](red-y-https.md#publicación-https-en-windows) y diagnóstico de los puertos en [arranque y salud](#arranque-y-salud). | Pendiente de evidencia del certificado y catálogo en Chrome. |
-| 6. Captura de red y registro de accesos | [Ficha de correlación TLS/FastAPI](#correlación-de-tls-y-fastapi) y [prueba de log saneado](../../backend/tests/test_crypto_and_access.py). | Pendiente de captura y registro correlacionados en vivo. |
-| 7. Evaluación autorizada, hallazgo y corrección | [Ficha LAN de Patroni TCP 8008](#evaluación-de-la-exposición-lan). | Comprobación funcional cerrada con Safari. Sin resultado de Nmap o ZAP en el repositorio. |
+| 2. Comunicaciones seguras con HTTPS, SSH por llave y VPN | [Chrome en Mint con catálogo HTTP 200](evidencias/chrome-mint-catalogo-https.png), [publicación HTTPS](red-y-https.md#publicación-https-en-windows) y [SSH con llave y rechazo por contraseña sobre Tailscale](ssh-linux-mint.md). | Chrome cargó la web y la consulta del catálogo. SSH y VPN verificados. |
+| 3. Arquitectura protegida, firewall, NAT, ACL y roles de API | [Puertos, NAT y orígenes](red-y-https.md#puertos-nat-y-orígenes), [roles de FastAPI](red-y-https.md#roles-de-la-api) y [verificación anónima 401](#arranque-y-salud). | Filtro LAN y control de acceso de API verificados en el alcance descrito. Falta adjuntar política efectiva de Windows, tailnet y router. |
+| 4. Bitácoras de red y de accesos | [Captura de TLS y acceso FastAPI correlacionados](evidencias/tls-fastapi-2026-12-04.md) y [prueba de saneamiento del log](../../backend/tests/test_crypto_and_access.py). | Verificado con una consulta HTTPS etiquetada y `200` en FastAPI. |
+| 5. Criptografía de datos y respaldos | [Bitácora de Argon2id, Fernet y Ed25519](../../BITACORA_IA.md#1-de-diciembre-de-2026--rentas-móviles-y-controles-de-seguridad), [prueba de respaldo modificado](../../backend/tests/test_crypto_and_access.py). | Evidencia histórica y prueba en código. |
+| 6. Endurecimiento Linux, detección de intrusos y análisis de tráfico | [SSH por llave](ssh-linux-mint.md), [filtro persistente LAN](firewall-mint/README.md), [Fail2ban](https://github.com/Proyecto-Integrador-Usus/Usus/pull/59) y [captura TLS analizada](#correlación-de-tls-y-fastapi). | Endurecimiento observado, prueba de Fail2ban disponible y negociación TLS identificada en `tailscale0`. Revisión de Fail2ban abierta. |
+| 7. Evaluación autorizada con herramienta de descubrimiento o análisis | [Ficha LAN de Patroni TCP 8008](#evaluación-de-la-exposición-lan). | Comprobación funcional cerrada con Safari. Falta adjuntar salida de una herramienta como Nmap o ZAP para completar el criterio. |
 
 ## Arranque y salud
 
@@ -24,6 +24,8 @@ Base del código en Mint para esta revisión `d85752f`. El artículo de referenc
 | 14:38 | HTTPS en Windows `443` y `8443` | Ambos intentos agotaron el tiempo antes de recibir respuesta HTTP. |
 | 14:39 | Mint → API Windows por Tailscale | `GET /api/v1/products?limit=1` obtuvo `200` en `100.79.198.101:8000`. `GET /api/v1/auth/me` sin credenciales obtuvo `401`. |
 | 14:39 | `GET /health` en Patroni desde Mint | `200` en `127.0.0.1:8008`. |
+| 15:07 | Windows, `GET /` local y `tailscale serve status` | Servidor Flutter en `127.0.0.1:8088` devuelve `200`. Serve publica `443 → 8088` y `8443 → 8000` dentro de la tailnet. |
+| 15:09 | Chrome en Mint desde el FQDN HTTPS de Windows | Documento, preflight y petición `products` con `200`. Flutter muestra siete artículos. [Captura](evidencias/chrome-mint-catalogo-https.png). |
 
 En el ensayo del 3 de diciembre UFW quedó inactivo al finalizar. El filtro posterior basado en nftables se instaló mediante `usus-filtro-lan.service` y quedó habilitado al arranque. La lectura del 4 de diciembre a las 14:38 mostró `usus-filtro-lan` activo y habilitado, `nftables.service` inactivo y deshabilitado, UFW activo y habilitado y Fail2ban activo y habilitado. El servicio `usus-filtro-lan` ejecuta `nft -f /etc/usus/usus-lan.nft` por su cuenta. El estado de UFW se registra con fecha para reflejar ambos resultados. [Bitácora del ensayo](../../BITACORA_IA.md#3-de-diciembre-de-2026--prueba-temporal-del-firewall-en-mint).
 
@@ -31,11 +33,11 @@ En el ensayo del 3 de diciembre UFW quedó inactivo al finalizar. El filtro post
 
 | Campo | Registro |
 | --- | --- |
-| Alcance | Una recarga de Chrome en Mint a la web de Windows en Tailscale, con datos sintéticos. |
-| Red | `tailscale0`, origen Mint `100.67.223.36`, destino Windows `100.79.198.101`, TCP `8443` previsto para la API. Guardar el puerto efímero, la hora con zona y los paquetes TLS de esa conexión. |
-| Aplicación | Guardar la línea fechada `acceso metodo=GET ruta=/api/v1/products estado=200` emitida por FastAPI y el `200` en Network de Chrome. |
-| Correspondencia | Una sola recarga dentro de la ventana. Vincular inicio del flujo, operación de Chrome y registro HTTP por hora. En la interfaz se observa TLS y el log de aplicación aporta método, ruta y estado. |
-| Resultado actual | Existe una consulta HTTP `200` por Tailscale. A las 14:41 `tcpdump` identificó `tailscale0` pero la apertura del socket de captura devolvió `Operation not permitted`. Falta la captura con permisos locales y su correlación con el acceso HTTPS. |
+| Alcance | Chrome en Mint cargó el catálogo a las 15:09. Para correlacionar red y servidor, Omar realizó una consulta HTTPS controlada desde Mint al mismo endpoint con una marca sintética. |
+| Red | `tailscale0`, flujo `100.67.223.36:57014 → 100.79.198.101:8443`. `SYN` a las `15:24:55.069868`, TLS `ClientHello` a las `15:24:55.093084` y `ServerHello` a las `15:24:55.169915` (`UTC−06:00`). |
+| Aplicación | FastAPI registró `GET /api/v1/products` con `200`. El registro estándar de Uvicorn contiene `evidencia=mint-20261204T212455Z`. |
+| Correspondencia | La marca corresponde a una sola solicitud enviada a las `21:24:55 UTC`, dentro de la captura. El registro de Uvicorn aporta ruta y estado; la captura aporta la hora, los extremos y los mensajes de negociación TLS. |
+| Resultado | [Extracto de red y log](evidencias/tls-fastapi-2026-12-04.md). Los dos registros corresponden a la consulta etiquetada. |
 
 Desde una terminal con permisos de captura en Mint, iniciar `tcpdump` justo antes de recargar Chrome. Mantener el archivo bruto local y publicar solo un extracto saneado. El filtro cubre el flujo entre los dos equipos por el puerto de API previsto.
 

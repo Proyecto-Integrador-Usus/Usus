@@ -2,12 +2,12 @@
 
 ## Puertos, NAT y orígenes
 
-El clúster usa dos nodos en Windows y uno en Mint. Los archivos Compose declaran puertos publicados del host al contenedor. Los saltos HTTPS de la tabla corresponden a la configuración de evaluación propuesta. Confirmar las ACL efectivas en la consola de Tailscale y las reglas de Windows antes de dar por verificada la exposición.
+El clúster usa dos nodos en Windows y uno en Mint. Los archivos Compose declaran puertos publicados del host al contenedor. Los saltos HTTPS de la tabla se observaron en `tailscale serve status` el 4 de diciembre. Falta confirmar las ACL efectivas de Tailscale y las reglas de Windows.
 
 | Destino | TCP | NAT o escucha | Origen previsto | Evidencia |
 | --- | --- | --- | --- | --- |
-| Windows, web | `443 → 127.0.0.1:8080` | Proxy TLS de Tailscale Serve | Mint y evaluadores autorizados de la tailnet | Pendiente de validar en Chrome. |
-| Windows, API | `8443 → 127.0.0.1:8000` | Proxy TLS de Tailscale Serve. El servicio histórico usaba `8000` por Tailscale. | Los mismos orígenes de red. CORS permite el origen HTTPS de la web en `443`. | Pendiente de verificar HTTPS, CORS y que `8000` solo escuche en loopback tras el cambio. |
+| Windows, web | `443 → 127.0.0.1:8088` | Proxy TLS de Tailscale Serve | Mint y evaluadores autorizados de la tailnet | Chrome en Mint recibió el documento con `200`. |
+| Windows, API | `8443 → 127.0.0.1:8000` | Proxy TLS de Tailscale Serve. En la sesión observada, Python escuchaba en `0.0.0.0:8000`, según `Get-NetTCPConnection`. | Los mismos orígenes de red para HTTPS. Origen CORS configurado para la web en `443`. | Preflight y catálogo con `200` en Chrome. Falta verificar el alcance directo de TCP `8000` en el firewall de Windows. |
 | Windows, etcd | `2379/2380`, `2381/2382` | Docker publica los dos pares de cliente/peer | Nodos del clúster por Tailscale | [Compose Windows](../../database/cluster/docker-compose.juan.yml). Verificar política Windows. |
 | Windows, PostgreSQL y Patroni | `5432/5433`, `8008/8009` | Docker publica los puertos de los dos nodos | Replicación, API y administración autorizadas | [Compose Windows](../../database/cluster/docker-compose.juan.yml). Verificar política Windows. |
 | Mint, etcd, PostgreSQL y Patroni | `2379/2380`, `5432`, `8008` | Docker publica al host. El filtro prioritario de prerouting descarta conexiones LAN a esos puertos. | Juan y procesos del clúster por las rutas previstas | [Compose Mint](../../database/cluster/docker-compose.omar.yml) y [regla LAN](firewall-mint/usus-lan.nft). |
@@ -34,14 +34,14 @@ En otra terminal, desde la raíz del repo, compilar Flutter y servir el resultad
 ```powershell
 $DnsUsus = 'desktop-cj3f0lt.tail94b38b.ts.net'
 flutter build web --release --no-wasm-dry-run --no-web-resources-cdn "--dart-define=API_BASE_URL=https://${DnsUsus}:8443/api/v1"
-python -m http.server 8080 --bind 127.0.0.1 --directory build/web
+.\backend\.venv\Scripts\python.exe -m http.server 8088 --bind 127.0.0.1 --directory build/web
 ```
 
 Desde una terminal con permisos para configurar Serve:
 
 ```powershell
 tailscale serve status
-tailscale serve --bg --https=443 http://127.0.0.1:8080
+tailscale serve --bg --https=443 http://127.0.0.1:8088
 tailscale serve --bg --https=8443 http://127.0.0.1:8000
 tailscale serve status
 ```
