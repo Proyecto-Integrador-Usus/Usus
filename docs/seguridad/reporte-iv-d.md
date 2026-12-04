@@ -10,7 +10,7 @@ Verificación del 4 de diciembre de 2026 en Windows (Juan) y Linux Mint (Omar). 
 | 4. Bitácoras de red y de accesos | [Captura de TLS y acceso FastAPI correlacionados](evidencias/tls-fastapi-2026-12-04.md) y [prueba de saneamiento del log](../../backend/tests/test_crypto_and_access.py). | Verificado con una consulta HTTPS etiquetada y `200` en FastAPI. |
 | 5. Criptografía de datos y respaldos | [Bitácora de Argon2id, Fernet y Ed25519](../../BITACORA_IA.md#1-de-diciembre-de-2026--rentas-móviles-y-controles-de-seguridad), [prueba de respaldo modificado](../../backend/tests/test_crypto_and_access.py). | Evidencia histórica y prueba en código. |
 | 6. Endurecimiento Linux, detección de intrusos y análisis de tráfico | [SSH por llave](ssh-linux-mint.md), [filtro persistente LAN](firewall-mint/README.md), [Fail2ban](https://github.com/Proyecto-Integrador-Usus/Usus/pull/59) y [captura TLS analizada](#correlación-de-tls-y-fastapi). | Endurecimiento observado, prueba de Fail2ban disponible y negociación TLS identificada en `tailscale0`. Revisión de Fail2ban abierta. |
-| 7. Evaluación autorizada con herramienta de descubrimiento o análisis | [Ficha LAN de Patroni TCP 8008](#evaluación-de-la-exposición-lan). | Comprobación funcional cerrada con Safari. Falta adjuntar salida de una herramienta como Nmap o ZAP para completar el criterio. |
+| 7. Evaluación autorizada con herramienta de descubrimiento o análisis | [Ficha LAN de Patroni TCP 8008](#evaluación-de-la-exposición-lan) y [verificación con Nmap de la API de Windows](#evaluación-del-acceso-directo-a-fastapi). | Hallazgos y correcciones documentados. Desde Mint, Nmap observó `443/8443` abiertos y `8000` filtrado después de la corrección. |
 
 ## Arranque y salud
 
@@ -26,6 +26,8 @@ Base del código en Mint para esta revisión `d85752f`. El artículo de referenc
 | 14:39 | `GET /health` en Patroni desde Mint | `200` en `127.0.0.1:8008`. |
 | 15:07 | Windows, `GET /` local y `tailscale serve status` | Servidor Flutter en `127.0.0.1:8088` devuelve `200`. Serve publica `443 → 8088` y `8443 → 8000` dentro de la tailnet. |
 | 15:09 | Chrome en Mint desde el FQDN HTTPS de Windows | Documento, preflight y petición `products` con `200`. Flutter muestra siete artículos. [Captura](evidencias/chrome-mint-catalogo-https.png). |
+| 15:28 | Mint → `http://100.79.198.101:8000/health` | `status: ok`. La escucha observada en `0.0.0.0:8000` admite HTTP directo desde Mint. |
+| 15:30 | Verificación posterior desde Mint | HTTP directo en TCP `8000` agotó la conexión. La web en `443` y el catálogo en `8443` devolvieron `200` con validación TLS satisfactoria (`ssl_verify_result=0`). |
 
 En el ensayo del 3 de diciembre UFW quedó inactivo al finalizar. El filtro posterior basado en nftables se instaló mediante `usus-filtro-lan.service` y quedó habilitado al arranque. La lectura del 4 de diciembre a las 14:38 mostró `usus-filtro-lan` activo y habilitado, `nftables.service` inactivo y deshabilitado, UFW activo y habilitado y Fail2ban activo y habilitado. El servicio `usus-filtro-lan` ejecuta `nft -f /etc/usus/usus-lan.nft` por su cuenta. El estado de UFW se registra con fecha para reflejar ambos resultados. [Bitácora del ensayo](../../BITACORA_IA.md#3-de-diciembre-de-2026--prueba-temporal-del-firewall-en-mint).
 
@@ -60,3 +62,27 @@ tcpdump -nn -tttt -r "$captura_dir/usus-catalogo-tls.pcap"
 | Corrección | Tabla `inet usus_lan`, cadena de prerouting para las interfaces físicas, con descarte de TCP 8008 y los otros puertos internos de Mint. La aplica `usus-filtro-lan.service`. |
 | Resultado posterior | Con el filtro activo, Safari se quedó esperando. En el ensayo del servicio permanente, el contador agregado pasó de 0 a 17 paquetes y 1088 bytes. Después se comprobó el servicio activo y habilitado y se confirmó SSH por Tailscale. El 4 de diciembre se observó el servicio activo y habilitado y Patroni respondió `200` desde loopback. |
 | Fuente | [Bitácora del ensayo](../../BITACORA_IA.md#3-de-diciembre-de-2026--prueba-temporal-del-firewall-en-mint), [configuración persistente](firewall-mint/README.md) e [issue #56](https://github.com/Proyecto-Integrador-Usus/Usus/issues/56). |
+
+## Evaluación del acceso directo a FastAPI
+
+| Campo | Evidencia |
+| --- | --- |
+| Alcance | Exclusivamente Windows de Juan (`100.79.198.101`) desde Mint de Omar por Tailscale. Puertos TCP `443`, `8000` y `8443`. |
+| Herramienta y fecha | `curl` y Nmap 7.94SVN desde Mint y `Get-NetTCPConnection` desde Windows, el 4 de diciembre de 2026. |
+| Hallazgo | Python escuchaba en `0.0.0.0:8000`. A las 15:28, Mint obtuvo `status: ok` en `http://100.79.198.101:8000/health`. El acceso directo permitía llegar a la API sin pasar por el proxy TLS. |
+| Corrección | Juan reinició solo Uvicorn con `--host 127.0.0.1 --port 8000`. Tailscale Serve conservó `8443 → 127.0.0.1:8000`. |
+| Resultado posterior | A las 15:30, la conexión HTTP directa a `8000` agotó el tiempo. La web HTTPS en `443` y el catálogo HTTPS en `8443` devolvieron `200` y validaron el certificado. A las 15:31 Nmap confirmó los estados de los tres puertos desde Mint. |
+
+Se usó un escaneo de conexión TCP limitado a esos puertos (`nmap -sT -Pn -n --reason --host-timeout 25s -p 443,8000,8443 100.79.198.101`). Extracto de la salida:
+
+```text
+Starting Nmap 7.94SVN at 2026-12-04 15:31 CST
+Nmap scan report for 100.79.198.101
+PORT     STATE    SERVICE   REASON
+443/tcp  open     https     syn-ack
+8000/tcp filtered http-alt  no-response
+8443/tcp open     https-alt syn-ack
+Nmap done: 1 IP address (1 host up) scanned in 1.29 seconds
+```
+
+`filtered` describe la ausencia de respuesta desde Mint por Tailscale. Las verificaciones HTTP sobre TLS aportan el resultado de aplicación para `443` y `8443`.
