@@ -2,19 +2,33 @@
 
 ## Puertos, NAT y orígenes
 
-El clúster usa dos nodos en Windows y uno en Mint. Los archivos Compose declaran puertos publicados del host al contenedor. Los saltos HTTPS de la tabla se observaron en `tailscale serve status` el 4 de diciembre. Falta confirmar las ACL efectivas de Tailscale y las reglas de Windows.
+El clúster usa dos nodos en Windows y uno en Mint. Los archivos Compose declaran puertos publicados del host al contenedor. Los saltos HTTPS de la tabla se observaron en `tailscale serve status` el 4 de diciembre. La [verificación de firewall, Tailscale y routers](#verificación-de-firewall-tailscale-y-routers) distingue los orígenes previstos de los permisos observados.
 
 | Destino | TCP | NAT o escucha | Origen previsto | Evidencia |
 | --- | --- | --- | --- | --- |
 | Windows, web | `443 → 127.0.0.1:8088` | Proxy TLS de Tailscale Serve | Mint y evaluadores autorizados de la tailnet | Chrome en Mint recibió el documento con `200`. |
 | Windows, API | `8443 → 127.0.0.1:8000` | Proxy TLS de Tailscale Serve. Juan limitó Uvicorn a loopback tras detectar la escucha original en `0.0.0.0:8000`. | Los mismos orígenes de red para HTTPS. Origen CORS configurado para la web en `443`. | [Desde Mint, HTTPS `200` tras corregir el acceso directo](reporte-iv-d.md#evaluación-del-acceso-directo-a-fastapi). |
-| Windows, etcd | `2379/2380`, `2381/2382` | Docker publica los dos pares de cliente/peer | Nodos del clúster por Tailscale | [Compose Windows](../../database/cluster/docker-compose.juan.yml). Verificar política Windows. |
-| Windows, PostgreSQL y Patroni | `5432/5433`, `8008/8009` | Docker publica los puertos de los dos nodos | Replicación, API y administración autorizadas | [Compose Windows](../../database/cluster/docker-compose.juan.yml). Verificar política Windows. |
+| Windows, etcd | `2379/2380`, `2381/2382` | Docker publica los dos pares de cliente/peer | Nodos del clúster por Tailscale | [Compose Windows](../../database/cluster/docker-compose.juan.yml) y [reglas de Windows](#verificación-de-firewall-tailscale-y-routers). |
+| Windows, PostgreSQL y Patroni | `5432/5433`, `8008/8009` | Docker publica los puertos de los dos nodos | Replicación, API y administración autorizadas | [Compose Windows](../../database/cluster/docker-compose.juan.yml) y [reglas de Windows](#verificación-de-firewall-tailscale-y-routers). |
 | Mint, etcd, PostgreSQL y Patroni | `2379/2380`, `5432`, `8008` | Docker publica al host. El filtro prioritario de prerouting descarta conexiones LAN a esos puertos. | Juan y procesos del clúster por las rutas previstas | [Compose Mint](../../database/cluster/docker-compose.omar.yml) y [regla LAN](firewall-mint/usus-lan.nft). |
 | Mint, SSH | `22` | OpenSSH en el host. El filtro LAN cubre TCP 22. | Juan por Tailscale | [Prueba de llave y contraseña](ssh-linux-mint.md). |
 | MongoDB de desarrollo | `27017` | Publicación declarada por el Compose de desarrollo | Aplicación del entorno de desarrollo | [Compose de desarrollo](../../database/docker-compose.yml). Confirmar si ese servicio participa en la evaluación. |
 
-El router y la consola de Tailscale quedan pendientes de inspección. El recorrido propuesto usa Tailscale Serve y loopback en Windows. No requiere una redirección entrante en el router. Los puertos Docker corresponden a la red del host y las reglas ACL de Tailscale gobiernan el tráfico entre miembros de la tailnet.
+## Verificación de firewall, Tailscale y routers
+
+Lecturas del 4 de diciembre de 2026. Juan y Omar operaron en redes locales distintas.
+
+| Componente | Política observada | Fuente |
+| --- | --- | --- |
+| Perfiles de Windows | `Domain`, `Private` y `Public`: `Enabled=True`, acción entrante predeterminada `Block`. | `Get-NetFirewallProfile -PolicyStore ActiveStore` en Windows. |
+| Docker Desktop y Python en Windows | Reglas `Allow` por programa para `com.docker.backend.exe` y `python.exe`, perfiles `Private` y `Public`, puerto y origen `Any`. | Reglas de entrada habilitadas y filtros de aplicación, puerto y dirección en `ActiveStore`. |
+| Tailscale en Windows | `Tailscale USUS Cluster` permite entrada por la interfaz `Tailscale` en todos los perfiles. `Tailscale-Process` permite UDP para `tailscaled.exe`. Las dos reglas `Tailscale-In`, en `Domain` y `Private`, están acotadas a las direcciones locales Tailscale IPv4 e IPv6 de Juan. | Filtros de interfaz, dirección, protocolo y aplicación en `ActiveStore`. |
+| Regla explícita TCP `8443` | La entrada `ms-resource:AppTitle` está asociada a `Spotify.exe`. La publicación de Usus se comprobó mediante Tailscale Serve y la solicitud HTTPS desde Mint. | Filtro de aplicación de la regla y [prueba de HTTPS](reporte-iv-d.md#evaluación-del-acceso-directo-a-fastapi). |
+| Política de la tailnet | `src=["*"]`, `dst=["*"]`, `ip=["*"]`. Permite todos los puertos y protocolos entre los miembros de la tailnet. No aplica una restricción por rol de equipo o puerto para Usus. | Vista **General access rules** de la consola de Tailscale. |
+| Router de Omar | Router Huawei HG8145V5 en `192.168.100.1`. La tabla **IPv4 Port Mapping** estaba vacía. | Consulta directa del panel y puerta de enlace identificada con `ip route show default`. |
+| Router de Juan | En una red separada, Juan confirmó que la tabla de redirecciones de puertos estaba vacía. | Verificación comunicada por el equipo. |
+
+La inspección de los routers cubre las tablas de redirecciones IPv4. Dentro de la tailnet, la política vigente es amplia y los controles observados sobre puertos y aplicaciones se aplican en los hosts. La prueba desde Mint confirmó HTTPS en `443` y `8443` y el filtrado de `8000` después de limitar Uvicorn a loopback.
 
 ## Publicación HTTPS en Windows
 
