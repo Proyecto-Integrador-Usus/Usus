@@ -185,3 +185,7 @@ Omar instaló el servicio usus-filtro-lan y lo inició con retirada programada a
 Tras el ensayo, se verificó que el filtro LAN estaba activo y habilitado para el arranque y que el temporizador de retirada ya no estaba programado. Los tres miembros de etcd respondieron, n3-sur figuraba como líder y ambas réplicas seguían en streaming con retraso reportado de cero. El catálogo de la API de Juan devolvió un artículo al consultarlo desde Mint. La comprobación posterior a un reinicio real queda pendiente.
 
 Con el filtro definitivo activo, Juan abrió una sesión SSH nueva desde PowerShell por Tailscale usando su llave. Los comandos remotos whoami y hostname devolvieron la cuenta y el equipo de Omar esperados.
+
+## 3 de diciembre de 2026 · Aplicación nativa en Linux Mint
+
+Seguimiento en [issue #60](https://github.com/Proyecto-Integrador-Usus/Usus/issues/60). Se compiló con `flutter build linux --release --no-pub --dart-define=API_BASE_URL=http://100.79.198.101:8000/api/v1` y se ejecutó `./build/linux/x64/release/bundle/usus`. El binario es ELF x86-64 y Omar confirmó que la ventana abrió en su escritorio. La consulta del catálogo en vivo desde este ejecutable queda pendiente hasta que vuelva a estar disponible la API de Juan.
