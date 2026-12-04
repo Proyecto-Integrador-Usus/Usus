@@ -185,3 +185,7 @@ Omar instaló el servicio usus-filtro-lan y lo inició con retirada programada a
 Tras el ensayo, se verificó que el filtro LAN estaba activo y habilitado para el arranque y que el temporizador de retirada ya no estaba programado. Los tres miembros de etcd respondieron, n3-sur figuraba como líder y ambas réplicas seguían en streaming con retraso reportado de cero. El catálogo de la API de Juan devolvió un artículo al consultarlo desde Mint. La comprobación posterior a un reinicio real queda pendiente.
 
 Con el filtro definitivo activo, Juan abrió una sesión SSH nueva desde PowerShell por Tailscale usando su llave. Los comandos remotos whoami y hostname devolvieron la cuenta y el equipo de Omar esperados.
+
+## 3 de diciembre de 2026 · Fail2ban en Mint
+
+Seguimiento en [issue #58](https://github.com/Proyecto-Integrador-Usus/Usus/issues/58). Fail2ban 1.0.2 estaba activo y habilitado para el arranque. La vigilancia de SSH mostró el filtro del journal para sshd. En una prueba manual, la IP de documentación 192.0.2.123 apareció en la lista de bloqueo y pasó de nuevo a estar ausente tras el desbloqueo. El contador de bloqueos activos pasó de 0 a 1 y regresó a 0; el acumulado permaneció en 1. El contador de fallos de autenticación permaneció en cero durante esta prueba.
