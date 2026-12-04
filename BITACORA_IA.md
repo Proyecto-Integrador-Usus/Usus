@@ -179,3 +179,5 @@ En la siguiente prueba, el registro del kernel permitió identificar la conexió
 Desde un iPhone 11 Pro Max conectado al Wi-Fi local, Safari recibió la respuesta JSON de Patroni en `/health` (TCP 8008). Al repetir la consulta con la regla temporal activa, Safari quedó esperando y Mint mostró 34 paquetes descartados (2176 bytes). El contador agrega el tráfico de los cinco puertos de la regla y de ambas interfaces físicas. La comprobación desde el teléfono cubrió el puerto 8008 por Wi-Fi.
 
 Tras los cinco minutos, Omar confirmó que la tabla temporal había desaparecido. Desde el mismo iPhone y por el mismo Wi-Fi, una nueva consulta a `/health` volvió a responder. Patroni informó que n3-sur seguía como líder, con n2-centro en replicación síncrona y n1-norte en replicación asíncrona.
+
+Omar instaló el servicio usus-filtro-lan y lo inició con retirada programada a cinco minutos. Durante el ensayo, Safari quedó esperando al consultar Patroni por Wi-Fi y el contador agregado de la regla pasó de cero a 17 paquetes (1088 bytes). En esa comprobación el servicio estaba activo y su arranque automático seguía deshabilitado.
