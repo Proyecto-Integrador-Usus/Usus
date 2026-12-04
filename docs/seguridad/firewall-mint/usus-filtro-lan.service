@@ -1,0 +1,14 @@
+[Unit]
+Description=Filtra el acceso LAN a los puertos de USUS en Mint
+After=nftables.service ufw.service
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/sbin/nft -c -f /etc/usus/usus-lan.nft
+ExecStart=/usr/sbin/nft -f /etc/usus/usus-lan.nft
+ExecStop=/usr/sbin/nft delete table inet usus_lan
+
+[Install]
+WantedBy=multi-user.target

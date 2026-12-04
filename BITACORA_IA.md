@@ -163,3 +163,25 @@ Seguimiento en [issue #46](https://github.com/Proyecto-Integrador-Usus/Usus/issu
 Se abrió el issue #54 y se comprobó el estado inicial de SSH y Tailscale en Mint.
 La guía de preparación y verificación está en [SSH de Juan a Mint](docs/seguridad/ssh-linux-mint.md).
 Juan comprobó desde Windows el acceso con su llave y el rechazo del intento por contraseña.
+
+## 3 de diciembre de 2026 · Prueba temporal del firewall en Mint
+
+Seguimiento en [issue #56](https://github.com/Proyecto-Integrador-Usus/Usus/issues/56). Se aplicó una regla temporal de nftables sobre Wi-Fi y Ethernet para los puertos TCP 22, 2379, 2380, 5432 y 8008. Los tres miembros de etcd respondieron a la comprobación de salud durante la primera ventana. En la repetición, Juan comunicó una conexión SSH nueva por Tailscale que devolvió el usuario y el nombre del equipo esperado. Tras los cinco minutos, Omar comprobó que la tabla temporal ya no existía.
+
+La prueba negativa desde otro dispositivo en la LAN, la configuración permanente y la verificación posterior de la replicación y del catálogo quedan pendientes. UFW estaba inactivo durante la prueba.
+
+Durante una prueba independiente de cinco minutos con UFW activo, Juan abrió una sesión SSH nueva por Tailscale y Omar confirmó inmediatamente después el estado activo de UFW. Patroni informó que n3-sur era líder y que ambas réplicas estaban en streaming con retraso reportado de cero. Desde el contenedor etcd3, la consulta a los dos endpoints de Juan tuvo éxito, pero la solicitud a la dirección Tailscale publicada del propio Omar agotó el tiempo de espera. El mismo miembro respondió por loopback dentro del contenedor y a la consulta HTTP desde Mint. La prueba de SSH pasó; la ruta desde el contenedor a su propio endpoint publicado requiere revisión antes de activar UFW de forma permanente.
+
+A las 18:00:43 el registro de systemd confirmó la desactivación automática de UFW. Al repetir la misma consulta desde etcd3, los tres endpoints respondieron correctamente.
+
+En la siguiente prueba, el registro del kernel permitió identificar la conexión bloqueada desde etcd3 hacia el puerto TCP 2379 del propio host. Omar guardó una excepción de entrada limitada al puente Docker, la IP del contenedor, la dirección de destino y ese puerto. Con UFW activo, los tres miembros confirmaron una propuesta desde etcd3. Durante la misma ventana, Patroni informó que n3-sur estaba operativo como líder, n2-centro como réplica síncrona y n1-norte como réplica, ambas en streaming con retraso reportado de cero. Una consulta desde Mint a la API de Juan por Tailscale devolvió un artículo del catálogo. La regla depende de la dirección y el puente actuales del contenedor.
+
+Desde un iPhone 11 Pro Max conectado al Wi-Fi local, Safari recibió la respuesta JSON de Patroni en `/health` (TCP 8008). Al repetir la consulta con la regla temporal activa, Safari quedó esperando y Mint mostró 34 paquetes descartados (2176 bytes). El contador agrega el tráfico de los cinco puertos de la regla y de ambas interfaces físicas. La comprobación desde el teléfono cubrió el puerto 8008 por Wi-Fi.
+
+Tras los cinco minutos, Omar confirmó que la tabla temporal había desaparecido. Desde el mismo iPhone y por el mismo Wi-Fi, una nueva consulta a `/health` volvió a responder. Patroni informó que n3-sur seguía como líder, con n2-centro en replicación síncrona y n1-norte en replicación asíncrona.
+
+Omar instaló el servicio usus-filtro-lan y lo inició con retirada programada a cinco minutos. Durante el ensayo, Safari quedó esperando al consultar Patroni por Wi-Fi y el contador agregado de la regla pasó de cero a 17 paquetes (1088 bytes). En esa comprobación el servicio estaba activo y su arranque automático seguía deshabilitado.
+
+Tras el ensayo, se verificó que el filtro LAN estaba activo y habilitado para el arranque y que el temporizador de retirada ya no estaba programado. Los tres miembros de etcd respondieron, n3-sur figuraba como líder y ambas réplicas seguían en streaming con retraso reportado de cero. El catálogo de la API de Juan devolvió un artículo al consultarlo desde Mint. La comprobación posterior a un reinicio real queda pendiente.
+
+Con el filtro definitivo activo, Juan abrió una sesión SSH nueva desde PowerShell por Tailscale usando su llave. Los comandos remotos whoami y hostname devolvieron la cuenta y el equipo de Omar esperados.
