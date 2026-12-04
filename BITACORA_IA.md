@@ -186,6 +186,12 @@ Tras el ensayo, se verificó que el filtro LAN estaba activo y habilitado para e
 
 Con el filtro definitivo activo, Juan abrió una sesión SSH nueva desde PowerShell por Tailscale usando su llave. Los comandos remotos whoami y hostname devolvieron la cuenta y el equipo de Omar esperados.
 
+## 3 de diciembre de 2026 · Fail2ban en Mint
+
+Seguimiento en [issue #58](https://github.com/Proyecto-Integrador-Usus/Usus/issues/58). Fail2ban 1.0.2 estaba activo y habilitado para el arranque. La vigilancia de SSH mostró el filtro del journal para sshd. En una prueba manual, la IP de documentación 192.0.2.123 apareció en la lista de bloqueo y pasó de nuevo a estar ausente tras el desbloqueo. El contador de bloqueos activos pasó de 0 a 1 y regresó a 0; el acumulado permaneció en 1. El contador de fallos de autenticación permaneció en cero durante esta prueba.
+
+La configuración efectiva de sshd indicó maxretry=5, findtime=600 y bantime=600. Omar notificó fallos simulados con fail2ban-client para 192.0.2.124. Después de cuatro, el total de fallos era 4 y la lista de bloqueos estaba vacía. Después del quinto, el total llegó a 5 y la IP apareció en la lista automáticamente. Esta prueba ejercitó el umbral mediante eventos simulados. El registro de Fail2ban mostró Ban a las 22:12:49,832 y Unban a las 22:22:49,452 (599,620 segundos). La consulta posterior mostró cero bloqueos activos, cinco fallos acumulados y dos bloqueos históricos.
+
 ## 4 de diciembre de 2026 · Evidencias de los siete criterios de Seguridad
 
 Omar y OpenAI Codex consolidaron las pruebas con base en el commit `d85752f` de `main`. Seguimiento en el [issue #61](https://github.com/Proyecto-Integrador-Usus/Usus/issues/61), rama `feature/evidencias-seguridad-61` y [PR #62](https://github.com/Proyecto-Integrador-Usus/Usus/pull/62). El [reporte IV.d](docs/seguridad/reporte-iv-d.md) vincula cada criterio de los lineamientos con la evidencia disponible. Las decisiones y el riesgo de una regla propuesta por IA están en el [registro de decisiones](documentation/DECISIONES_DISENO.md) y la [matriz CIA + IA](documentation/ANALISIS_RIESGOS.md).
