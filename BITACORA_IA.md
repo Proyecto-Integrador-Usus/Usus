@@ -185,3 +185,13 @@ Omar instaló el servicio usus-filtro-lan y lo inició con retirada programada a
 Tras el ensayo, se verificó que el filtro LAN estaba activo y habilitado para el arranque y que el temporizador de retirada ya no estaba programado. Los tres miembros de etcd respondieron, n3-sur figuraba como líder y ambas réplicas seguían en streaming con retraso reportado de cero. El catálogo de la API de Juan devolvió un artículo al consultarlo desde Mint. La comprobación posterior a un reinicio real queda pendiente.
 
 Con el filtro definitivo activo, Juan abrió una sesión SSH nueva desde PowerShell por Tailscale usando su llave. Los comandos remotos whoami y hostname devolvieron la cuenta y el equipo de Omar esperados.
+
+## 4 de diciembre de 2026 · Evidencias de los siete criterios de Seguridad
+
+Omar y OpenAI Codex consolidaron las pruebas con base en el commit `d85752f` de `main`. Seguimiento en el [issue #61](https://github.com/Proyecto-Integrador-Usus/Usus/issues/61), rama `feature/evidencias-seguridad-61`. El [reporte IV.d](docs/seguridad/reporte-iv-d.md) vincula cada criterio con la evidencia disponible. Las decisiones y el riesgo de una regla propuesta por IA están en el [registro de decisiones](documentation/DECISIONES_DISENO.md) y la [matriz CIA + IA](documentation/ANALISIS_RIESGOS.md).
+
+Desde Mint, con ambos equipos conectados, los tres miembros de etcd confirmaron propuestas y Patroni mostró a `n3-sur` como líder, `n1-norte` como réplica síncrona y ambas réplicas en `streaming` con `lag=0`. La API de Windows devolvió `200` para el catálogo, con el artículo ID `3`, y `401` para una solicitud anónima al perfil. Los intentos iniciales de HTTPS a los dos puertos propuestos agotaron el tiempo de conexión. El [procedimiento para Windows](docs/seguridad/red-y-https.md) deja documentados FQDN, origen CORS, rutas y verificación en Chrome.
+
+Omar confirmó cerrada la prueba LAN de Patroni con la evidencia previa del iPhone y el filtro activo. El 4 de diciembre `usus-filtro-lan.service` seguía activo y habilitado y Patroni devolvió `200` desde loopback. El filtro usa nftables mediante el servicio específico. UFW, que terminó inactivo en el ensayo anterior, figuró activo y habilitado en la lectura actual. Se conservó el estado observado con su fecha.
+
+La captura TLS y su correlación con FastAPI, la política efectiva de Windows y la evidencia de Chrome se registran por separado en el reporte conforme queden verificadas. El [PR #59 de Fail2ban](https://github.com/Proyecto-Integrador-Usus/Usus/pull/59) aporta la prueba del quinto fallo simulado y la caducidad del bloqueo.

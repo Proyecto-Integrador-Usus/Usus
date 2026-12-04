@@ -11,6 +11,8 @@ USUS permite publicar y rentar artículos en Aguascalientes. Flutter consulta Fa
 
 Para el servicio Python, los lineamientos del Proyecto Integrador y la revisión de Usus establecen una estructura por módulos, pruebas con cobertura mínima del 60 % y verificaciones de estilo, seguridad y dependencias. El uso de herramientas de IA se documenta en la [bitácora del proyecto](BITACORA_IA.md).
 
+La evaluación del apartado IV.d se registra en el [reporte de los siete criterios de Seguridad](docs/seguridad/reporte-iv-d.md), con la [matriz CIA + IA](documentation/ANALISIS_RIESGOS.md) y las [decisiones de Seguridad](documentation/DECISIONES_DISENO.md).
+
 ## Componentes
 
 - `lib/` contiene la app Flutter. El catálogo y el historial de la cuenta conservan una copia local para consulta. Confirmar una renta requiere conexión con la API.
