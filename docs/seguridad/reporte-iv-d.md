@@ -14,7 +14,7 @@ Verificación del 4 de diciembre de 2026 en Windows (Juan) y Linux Mint (Omar). 
 
 ## Arranque y salud
 
-Base del código en Mint para esta revisión `d85752f`. El artículo de referencia es el **ID 3, zona Centro**, obtenido de FastAPI desde Mint. La coincidencia del ID en Chrome y el commit de Windows siguen pendientes. Horas en Ciudad de México (`UTC−06:00`).
+La recopilación inicial en Mint usó como base `d85752f`. El artículo de referencia, **ID `3`, Bocina Amplificada, zona Centro**, se verificó posteriormente en Chrome desde Mint y en PowerShell desde Windows, consultando el mismo catálogo por HTTPS. En una consulta posterior a la prueba original, la copia de Juan estaba en `main` con `HEAD` en `663d1f9` y cambios locales en dos archivos de analítica. El commit del proceso que atendió la prueba original queda sin confirmar. Horas en Ciudad de México (`UTC−06:00`).
 
 | Hora | Comprobación | Resultado |
 | --- | --- | --- |
@@ -28,6 +28,8 @@ Base del código en Mint para esta revisión `d85752f`. El artículo de referenc
 | 15:09 | Chrome en Mint desde el FQDN HTTPS de Windows | Documento, preflight y petición `products` con `200`. Flutter muestra siete artículos. [Captura](evidencias/chrome-mint-catalogo-https.png). |
 | 15:28 | Mint → `http://100.79.198.101:8000/health` | `status: ok`. La escucha observada en `0.0.0.0:8000` admite HTTP directo desde Mint. |
 | 15:30 | Verificación posterior desde Mint | HTTP directo en TCP `8000` agotó la conexión. La web en `443` y el catálogo en `8443` devolvieron `200` con validación TLS satisfactoria (`ssl_verify_result=0`). |
+| 16:49:42 | Chrome en Mint → `GET /api/v1/products` en Windows por HTTPS `8443` | `200 OK`, artículo `3` en zona `Centro`. `Access-Control-Allow-Origin` devolvió `https://desktop-cj3f0lt.tail94b38b.ts.net`, el mismo origen enviado por Chrome. |
+| Posterior a las 16:49 | Windows, `Invoke-RestMethod` al mismo catálogo HTTPS | La respuesta incluyó el artículo `3`, Bocina Amplificada, zona `Centro`. |
 
 En el ensayo del 3 de diciembre UFW quedó inactivo al finalizar. El filtro posterior basado en nftables se instaló mediante `usus-filtro-lan.service` y quedó habilitado al arranque. La lectura del 4 de diciembre a las 14:38 mostró `usus-filtro-lan` activo y habilitado, `nftables.service` inactivo y deshabilitado, UFW activo y habilitado y Fail2ban activo y habilitado. El servicio `usus-filtro-lan` ejecuta `nft -f /etc/usus/usus-lan.nft` por su cuenta. El estado de UFW se registra con fecha para reflejar ambos resultados. [Bitácora del ensayo](../../BITACORA_IA.md#3-de-diciembre-de-2026--prueba-temporal-del-firewall-en-mint).
 
