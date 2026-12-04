@@ -1,0 +1,7 @@
+# Interfaces físicas de la laptop de Omar. La tabla es exclusiva de USUS.
+table inet usus_lan {
+    chain entrada_lan {
+        type filter hook prerouting priority -110; policy accept;
+        iifname { "wlp1s0", "enp0s31f6" } fib daddr type local tcp dport { 22, 2379, 2380, 5432, 8008 } counter drop
+    }
+}
