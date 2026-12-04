@@ -181,3 +181,5 @@ Desde un iPhone 11 Pro Max conectado al Wi-Fi local, Safari recibió la respuest
 Tras los cinco minutos, Omar confirmó que la tabla temporal había desaparecido. Desde el mismo iPhone y por el mismo Wi-Fi, una nueva consulta a `/health` volvió a responder. Patroni informó que n3-sur seguía como líder, con n2-centro en replicación síncrona y n1-norte en replicación asíncrona.
 
 Omar instaló el servicio usus-filtro-lan y lo inició con retirada programada a cinco minutos. Durante el ensayo, Safari quedó esperando al consultar Patroni por Wi-Fi y el contador agregado de la regla pasó de cero a 17 paquetes (1088 bytes). En esa comprobación el servicio estaba activo y su arranque automático seguía deshabilitado.
+
+Tras el ensayo, se verificó que el filtro LAN estaba activo y habilitado para el arranque y que el temporizador de retirada ya no estaba programado. Los tres miembros de etcd respondieron, n3-sur figuraba como líder y ambas réplicas seguían en streaming con retraso reportado de cero. El catálogo de la API de Juan devolvió un artículo al consultarlo desde Mint. La comprobación posterior a un reinicio real queda pendiente.
