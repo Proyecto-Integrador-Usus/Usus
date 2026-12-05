@@ -161,6 +161,9 @@ class RoutingService:
         address: str = "",
         lat: float | None = None,
         lng: float | None = None,
+        origin_address: str = "",
+        origin_lat: float | None = None,
+        origin_lng: float | None = None,
     ) -> dict:
         if lat is not None and lng is not None:
             dest_lat, dest_lng = float(lat), float(lng)
@@ -172,11 +175,23 @@ class RoutingService:
         zone = classify_aguascalientes_zone(dest_lat)
         depot = DEPOTS[zone]
 
+        if origin_lat is not None and origin_lng is not None:
+            orig_lat, orig_lng = float(origin_lat), float(origin_lng)
+            orig_label = origin_address.strip() or "Ubicación del artículo"
+        elif origin_address.strip():
+            raw_orig = origin_address.strip()
+            o_lat, o_lng, _o_fmt, _ = self._parse_or_geocode_origin(raw_orig, depot)
+            orig_lat, orig_lng = o_lat, o_lng
+            orig_label = f"Artículo ({raw_orig})"
+        else:
+            orig_lat, orig_lng = depot.lat, depot.lng
+            orig_label = f"Centro operativo {depot.label}"
+
         if self._google_key:
             try:
                 url = (
                     "https://maps.googleapis.com/maps/api/directions/json"
-                    f"?origin={depot.lat},{depot.lng}"
+                    f"?origin={orig_lat},{orig_lng}"
                     f"&destination={dest_lat},{dest_lng}"
                     f"&mode=driving&language=es"
                     f"&key={urllib.parse.quote(self._google_key)}"
@@ -196,14 +211,14 @@ class RoutingService:
                         "formatted_address": formatted,
                         "lat": dest_lat,
                         "lng": dest_lng,
-                        "origin_label": f"Centro operativo {depot.label}",
-                        "origin_lat": depot.lat,
-                        "origin_lng": depot.lng,
+                        "origin_label": orig_label,
+                        "origin_lat": orig_lat,
+                        "origin_lng": orig_lng,
                         "distance_km": dist_km,
                         "duration_minutes": dur_min,
                         "eta_text": f"{dur_min} min · {dist_km} km",
                         "polyline": poly
-                        or [[depot.lat, depot.lng], [dest_lat, dest_lng]],
+                        or [[orig_lat, orig_lng], [dest_lat, dest_lng]],
                         "provider": "google_maps",
                     }
             except Exception as exc:
@@ -212,7 +227,7 @@ class RoutingService:
         try:
             url = (
                 "https://router.project-osrm.org/route/v1/driving/"
-                f"{depot.lng},{depot.lat};{dest_lng},{dest_lat}"
+                f"{orig_lng},{orig_lat};{dest_lng},{dest_lat}"
                 "?overview=simplified&geometries=geojson"
             )
             data = self._http_get_json(url)
@@ -228,40 +243,58 @@ class RoutingService:
                     "formatted_address": formatted,
                     "lat": dest_lat,
                     "lng": dest_lng,
-                    "origin_label": f"Centro operativo {depot.label}",
-                    "origin_lat": depot.lat,
-                    "origin_lng": depot.lng,
+                    "origin_label": orig_label,
+                    "origin_lat": orig_lat,
+                    "origin_lng": orig_lng,
                     "distance_km": dist_km,
                     "duration_minutes": dur_min,
                     "eta_text": f"{dur_min} min · {dist_km} km",
                     "polyline": poly
-                    or [[depot.lat, depot.lng], [dest_lat, dest_lng]],
+                    or [[orig_lat, orig_lng], [dest_lat, dest_lng]],
                     "provider": f"{provider}+osrm",
                 }
         except Exception as exc:
             logger.warning("OSRM routing fallback: %s", exc)
 
-        air_km = _haversine_km(depot.lat, depot.lng, dest_lat, dest_lng)
+        air_km = _haversine_km(orig_lat, orig_lng, dest_lat, dest_lng)
         road_km = round(max(1.2, air_km * 1.32), 1)
         dur_min = max(8, round((road_km / 28.0) * 60.0) + 5)
-        mid_lat = (depot.lat + dest_lat) / 2 + 0.002
-        mid_lng = (depot.lng + dest_lng) / 2 - 0.002
+        mid_lat = (orig_lat + dest_lat) / 2 + 0.002
+        mid_lng = (orig_lng + dest_lng) / 2 - 0.002
         return {
             "zona": zone,
             "zona_label": depot.label,
             "formatted_address": formatted,
             "lat": dest_lat,
             "lng": dest_lng,
-            "origin_label": f"Centro operativo {depot.label}",
-            "origin_lat": depot.lat,
-            "origin_lng": depot.lng,
+            "origin_label": orig_label,
+            "origin_lat": orig_lat,
+            "origin_lng": orig_lng,
             "distance_km": road_km,
             "duration_minutes": dur_min,
             "eta_text": f"{dur_min} min · {road_km} km",
             "polyline": [
-                [depot.lat, depot.lng],
+                [orig_lat, orig_lng],
                 [mid_lat, mid_lng],
                 [dest_lat, dest_lng],
             ],
             "provider": provider,
         }
+
+    def _parse_or_geocode_origin(
+        self, raw_origin: str, fallback_depot: ZoneDepot
+    ) -> tuple[float, float, str, str]:
+        import re
+
+        m = re.search(r"\((-?\d+\.\d+),\s*(-?\d+\.\d+)\)", raw_origin)
+        if m:
+            return float(m.group(1)), float(m.group(2)), raw_origin, "coords"
+        try:
+            return self.geocode_address(raw_origin)
+        except Exception:
+            return (
+                fallback_depot.lat,
+                fallback_depot.lng,
+                raw_origin,
+                "depot_fallback",
+            )

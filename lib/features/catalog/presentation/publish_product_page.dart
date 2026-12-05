@@ -6,7 +6,10 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/validation/form_validators.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../rentals/presentation/interactive_map.dart';
 import '../data/catalog_repository.dart';
+import '../data/offline_first_catalog_repository.dart';
+import '../data/rest_catalog_repository.dart';
 import '../domain/rental_product.dart';
 import 'product_photo.dart';
 
@@ -331,6 +334,12 @@ class _PublishProductPageState extends State<PublishProductPage> {
             ownerName: '${widget.account.firstName} ${widget.account.lastName}',
           );
 
+          final RestCatalogRepository? restRepo = switch (widget.repository) {
+            RestCatalogRepository r => r,
+            OfflineFirstCatalogRepository o => o.remote,
+            _ => null,
+          };
+
           final detailsCard = _FormDetailsCard(
             editing: widget.original != null,
             pickupFields: Column(children:[
@@ -356,7 +365,38 @@ class _PublishProductPageState extends State<PublishProductPage> {
             submitError: _submitError,
             onCategoryChanged: (c) => setState(() => _category = c),
             onConditionChanged: (cond) => setState(() => _condition = cond),
-            onZoneSelected: (zone) => setState(() { _location.text = zone; _zone = zone.split(',').first.replaceFirst('Zona ', ''); }),
+            onZoneSelected: (zone) => setState(() {
+              _location.text = zone;
+              final match = RegExp(
+                r'Zona\s+(Norte|Centro|Sur)',
+                caseSensitive: false,
+              ).firstMatch(zone);
+              if (match != null) {
+                final raw = match.group(1)!;
+                _zone =
+                    '${raw[0].toUpperCase()}${raw.substring(1).toLowerCase()}';
+              }
+            }),
+            onSearchLocation: restRepo?.postJson != null
+                ? (query) async {
+                    final post = restRepo!.postJson!;
+                    final base =
+                        restRepo.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+                    final res = await post(
+                      Uri.parse('$base/routing/estimate'),
+                      {
+                        'address': query,
+                      },
+                    );
+                    if (res is! Map<String, dynamic>) return null;
+                    final lat = (res['lat'] as num?)?.toDouble();
+                    final lng = (res['lng'] as num?)?.toDouble();
+                    final z = (res['zona'] as String?) ?? _zone;
+                    final label = (res['formatted_address'] as String?) ?? query;
+                    if (lat == null || lng == null) return null;
+                    return (zone: z, lat: lat, lng: lng, label: label);
+                  }
+                : null,
             onAvailableChanged: (val) => setState(() => _isAvailable = val),
             onFieldChanged: () => setState(() {}),
             validateRequired: _validateRequired,
@@ -410,6 +450,146 @@ class _PublishProductPageState extends State<PublishProductPage> {
           );
         },
       ),
+    );
+  }
+}
+
+class _PublishMapPicker extends StatefulWidget {
+  const _PublishMapPicker({
+    required this.locationController,
+    required this.onZonePicked,
+    this.onSearchLocation,
+  });
+
+  final TextEditingController locationController;
+  final void Function(String zoneLabel, double lat, double lng) onZonePicked;
+  final Future<({String zone, double lat, double lng, String label})?> Function(
+    String query,
+  )? onSearchLocation;
+
+  @override
+  State<_PublishMapPicker> createState() => _PublishMapPickerState();
+}
+
+class _PublishMapPickerState extends State<_PublishMapPicker> {
+  double _lat = 21.8818;
+  double _lng = -102.2916;
+  String _zone = 'Centro';
+  String? _detectedLabel;
+  bool _searching = false;
+
+  String _classifyZone(double lat) {
+    if (lat >= 21.905) return 'Norte';
+    if (lat >= 21.865) return 'Centro';
+    return 'Sur';
+  }
+
+  Future<void> _searchAddress() async {
+    final search = widget.onSearchLocation;
+    final query = widget.locationController.text.trim();
+    if (search == null || query.length < 3 || _searching) return;
+    setState(() => _searching = true);
+    try {
+      final result = await search(query);
+      if (!mounted || result == null) return;
+      setState(() {
+        _lat = result.lat;
+        _lng = result.lng;
+        _zone = result.zone;
+        _detectedLabel = result.label;
+      });
+      widget.onZonePicked('Zona ${result.zone}', result.lat, result.lng);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se encontró esa dirección. Toca el punto directamente en el mapa.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.onSearchLocation != null) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _searching ? null : _searchAddress,
+              icon: _searching
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.map_outlined, size: 18),
+              label: const Text('Detectar ubicación en el mapa (Maps)'),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: context.colors.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InteractiveAgsMap(
+                points: [
+                  [_lat, _lng],
+                ],
+                activeZone: _zone,
+                height: 210,
+                onPointSelected: (lat, lng) {
+                  final z = _classifyZone(lat);
+                  setState(() {
+                    _lat = lat;
+                    _lng = lng;
+                    _zone = z;
+                    _detectedLabel = null;
+                  });
+                  widget.onZonePicked('Zona $z', lat, lng);
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _detectedLabel != null
+                            ? 'Ubicación: $_detectedLabel · Zona $_zone (${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)})'
+                            : 'Toca el mapa · Zona $_zone (${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)})',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => openGoogleMapsUrl(
+                        'https://www.google.com/maps/search/?api=1&query=$_lat,$_lng',
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                      label: const Text('Google Maps'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -752,6 +932,7 @@ class _FormDetailsCard extends StatelessWidget {
     required this.onCategoryChanged,
     required this.onConditionChanged,
     required this.onZoneSelected,
+    this.onSearchLocation,
     required this.onAvailableChanged,
     required this.onFieldChanged,
     required this.validateRequired,
@@ -776,6 +957,9 @@ class _FormDetailsCard extends StatelessWidget {
   final ValueChanged<RentalCategory> onCategoryChanged;
   final ValueChanged<String> onConditionChanged;
   final ValueChanged<String> onZoneSelected;
+  final Future<({String zone, double lat, double lng, String label})?> Function(
+    String query,
+  )? onSearchLocation;
   final ValueChanged<bool> onAvailableChanged;
   final VoidCallback onFieldChanged;
   final String? Function(String?, {int minLength}) validateRequired;
@@ -934,32 +1118,32 @@ class _FormDetailsCard extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             const Text(
-              'Zona operativa / Ubicación de entrega',
+              'Ubicación en el mapa de Aguascalientes',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final zone in editing ? const <String>[] : zones)
-                  ActionChip(
-                    label: Text(zone.replaceAll(', Aguascalientes', '')),
-                    onPressed: () => onZoneSelected(zone),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
             TextFormField(
               controller: locationController,
               readOnly: editing,
               decoration: const InputDecoration(
-                labelText: 'Zona o colonia visible en el catálogo',
-                hintText: 'Ej. Zona Centro, Aguascalientes',
+                labelText: 'Zona y colonia detectada en el mapa',
+                hintText: 'Toca el mapa abajo o escribe tu colonia',
               ),
               validator: FormValidators.productTitle,
               onChanged: (_) => onFieldChanged(),
             ),
+            if (!editing) ...[
+              const SizedBox(height: 10),
+              _PublishMapPicker(
+                locationController: locationController,
+                onSearchLocation: onSearchLocation,
+                onZonePicked: (zoneLabel, lat, lng) {
+                  onZoneSelected(
+                    '$zoneLabel (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})',
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 8),
             pickupFields,
             SwitchListTile(

@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
+from app.api.v1.admin import router as admin_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.operations import router as operations_router
@@ -35,6 +36,7 @@ app.include_router(photos_router)
 app.include_router(rentals_router)
 app.include_router(operations_router)
 app.include_router(analytics_router)
+app.include_router(admin_router)
 
 # Solo la plantilla de ruta: nunca cabeceras, URL cruda, parámetros ni cuerpos.
 access_log = logging.getLogger("uvicorn.error.usus.access")

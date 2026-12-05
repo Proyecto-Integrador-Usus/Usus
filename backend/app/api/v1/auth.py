@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, Field, field_validator
 
 from app.api.deps import get_password_service, get_token_service, get_user_repo
 from app.core.exceptions import UnauthorizedError
@@ -77,6 +78,35 @@ def me(current_user: AuthenticatedUser = Depends(get_current_user)) -> dict:
         "role": current_user.role,
         "zona": current_user.zona,
     }
+
+
+class ProfileUpdateRequest(BaseModel):
+    nombre: str = Field(min_length=2, max_length=80)
+    apellido: str = Field(min_length=2, max_length=80)
+    direccion: str = Field(min_length=8, max_length=200)
+
+    @field_validator("nombre", "apellido")
+    @classmethod
+    def no_digits_in_name(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 2 or any(ch.isdigit() for ch in cleaned):
+            raise ValueError("Solo se permiten letras y espacios (mín. 2 caracteres).")
+        return cleaned
+
+
+@router.patch("/me")
+def update_me(
+    payload: ProfileUpdateRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    repo: UserRepository = Depends(get_user_repo),
+) -> dict:
+    updated = repo.update_profile(
+        current_user.user_id,
+        payload.nombre,
+        payload.apellido,
+        payload.direccion,
+    )
+    return {**updated, "role": current_user.role, "zona": current_user.zona}
 
 
 @router.get("/me/phone")

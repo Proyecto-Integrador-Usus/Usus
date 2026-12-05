@@ -60,7 +60,7 @@ class ProductRepository:
             FROM articulo a
             JOIN categoria c ON c.id_categoria = a.id_categoria
             WHERE {where_sql}
-            ORDER BY a.es_popular DESC, a.id_articulo DESC
+            ORDER BY a.id_articulo DESC
             LIMIT %s
         """  # nosec B608 - clauses son estáticos y los valores van parametrizados con %s
 

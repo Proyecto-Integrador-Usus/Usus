@@ -189,6 +189,9 @@ class _HomePageState extends State<HomePage> {
         _guestFavorites.clear();
       });
       await _rentals.refresh();
+      if (mounted && account.isAdmin) {
+        await _openProfile(initialSection: 'admin');
+      }
     }
   }
 
@@ -224,6 +227,11 @@ class _HomePageState extends State<HomePage> {
           account: account,
           initialSection: initialSection,
           onSectionChanged: (s) => writeRouteHash('/perfil/$s'),
+          onUpdateProfile: (updated) async {
+            final saved = await widget.auth.updateProfile(updated);
+            if (mounted) setState(() => _account = saved);
+            return saved;
+          },
           settings: widget.settings,
           rentals: _rentals,
           onDelete: (product) async {
@@ -346,7 +354,7 @@ class _HomePageState extends State<HomePage> {
       builder: (_) => ProductDetailsPage(
         product: product,
         addButtonKey: addButton,
-        owned: _owns(product),
+        owned: _owns(product) || (_account?.isAdmin ?? false),
         initialMethod:method, allowPickup:_cart.pickupAllowed,
         onMethod:(value)=>method=value,
         loadReviews: widget.repository.getProductReviews,
@@ -645,7 +653,24 @@ class _TopBar extends StatelessWidget {
               onPressed: onRefresh,
               icon: const Icon(Icons.refresh_rounded),
             ),
-          if (account != null) ...[
+          if (account?.isAdmin == true) ...[
+            if (wide)
+              FilledButton.icon(
+                onPressed: onProfileTap,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.mustard,
+                  foregroundColor: AppColors.espresso,
+                ),
+                icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+                label: const Text('Panel Administrador'),
+              )
+            else
+              IconButton(
+                tooltip: 'Panel Administrador',
+                onPressed: onProfileTap,
+                icon: const Icon(Icons.admin_panel_settings_outlined),
+              ),
+          ] else if (account != null) ...[
             if (wide)
               TextButton.icon(
                 onPressed: onAddProduct,
