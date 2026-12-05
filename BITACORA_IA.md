@@ -219,3 +219,9 @@ Omar consultó **General access rules** y comprobó que la política de la tailn
 A las 16:49:42, hora de Ciudad de México, Chrome en Mint recibió `200 OK` en `GET /api/v1/products` por HTTPS en el puerto `8443`. El encabezado `Access-Control-Allow-Origin` coincidió con el origen HTTPS de la web. Omar identificó el artículo `3`, Bocina Amplificada, zona `Centro`, y Juan recuperó el mismo ID, artículo y zona desde PowerShell contra la misma URL.
 
 La copia de Juan se observó en `main` con `HEAD` en `663d1f9` y cambios de analítica en curso. Esa observación se hizo después de la primera prueba y no identifica la revisión del proceso que la atendió. [Reporte de arranque y salud](docs/seguridad/reporte-iv-d.md#arranque-y-salud), [issue #65](https://github.com/Proyecto-Integrador-Usus/Usus/issues/65).
+
+## 4 de diciembre de 2026 · Mínimo privilegio en Tailscale
+
+Omar reemplazó el permiso general por dos reglas que limitan acceso a los equipos de Omar y Juan y a los puertos de Usus. La consola de Tailscale mostró ambas reglas publicadas a las 18:11. A las 18:12, Mint verificó propuestas confirmadas de los tres miembros de etcd, un líder y dos réplicas de Patroni en `streaming` con `lag=0`, y `200` en la web y el catálogo por HTTPS con certificado válido. El acceso HTTP directo en `8000` siguió sin responder.
+
+El intento SSH desde Windows con `BatchMode=yes` llegó al servidor en Mint y recibió `Permission denied (publickey)`. A las 18:14:46, una nueva conexión interactiva con la misma llave devolvió `brutaldeath` al ejecutar `whoami`. El registro de `sshd` en Mint confirmó `Accepted publickey` desde `100.79.198.101` mediante Ed25519. [Comprobación de mínimo privilegio](docs/seguridad/red-y-https.md#verificación-de-mínimo-privilegio), [issue #67](https://github.com/Proyecto-Integrador-Usus/Usus/issues/67).
