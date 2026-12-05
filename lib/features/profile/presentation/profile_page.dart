@@ -14,11 +14,11 @@ import '../../rentals/presentation/shipment_tracking_page.dart';
 enum _Section {
   profile('Mi perfil', Icons.person_outline_rounded),
   favorites('Favoritos', Icons.favorite_border_rounded),
-  listings('Mis publicaciones', Icons.storefront_outlined),
-  ownerRentals('Mis artículos rentados', Icons.assignment_return_outlined),
+  listings('Lo que puse en renta', Icons.storefront_outlined),
+  ownerRentals('Mis artículos que otros rentaron', Icons.assignment_return_outlined),
   analytics('Analítica y gráficas', Icons.bar_chart_rounded),
   ownerReports('Reportes recibidos', Icons.report_problem_outlined),
-  history('Artículos que renté', Icons.history_rounded),
+  history('Lo que pedí en renta', Icons.history_rounded),
   coupons('Cupones', Icons.confirmation_number_outlined),
   billing('Facturación', Icons.receipt_long_outlined),
   settings('Configuración', Icons.tune_rounded),
@@ -83,6 +83,31 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _reportsLoading = false;
   String? _reportsError;
 
+  Map<String, dynamic>? _couponStatus;
+  bool _couponLoading = false;
+
+  final TextEditingController _chatController = TextEditingController();
+  bool _chatSending = false;
+  final List<({bool isUser, String text})> _chatMessages = [
+    (
+      isUser: false,
+      text:
+          'Hola, soy el asistente virtual de Usus. Pregúntame sobre rentas, envíos, cupones de \$50 MXN, pagos, reportes o cómo publicar artículos.',
+    ),
+  ];
+  List<String> _chatSuggestions = const [
+    '¿Cómo rentar un artículo?',
+    'Cupones de descuento',
+    '¿Cómo reporto un problema?',
+    '¿Cómo publicar un artículo?',
+  ];
+
+  @override
+  void dispose() {
+    _chatController.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -95,6 +120,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (target == _Section.ownerRentals) widget.rentals.loadOwnerRentals();
       if (target == _Section.analytics) _loadAnalytics();
       if (target == _Section.ownerReports) _loadOwnerReports();
+      if (target == _Section.coupons) _loadCoupon();
     }
   }
 
@@ -105,6 +131,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (section == _Section.ownerRentals) widget.rentals.loadOwnerRentals();
       if (section == _Section.analytics) _loadAnalytics();
       if (section == _Section.ownerReports) _loadOwnerReports();
+      if (section == _Section.coupons) _loadCoupon();
     });
     widget.onSectionChanged?.call(section.name);
   }
@@ -160,6 +187,74 @@ class _ProfilePageState extends State<ProfilePage> {
       setState(() => _reportsError = e.toString());
     } finally {
       if (mounted) setState(() => _reportsLoading = false);
+    }
+  }
+
+  Future<void> _loadCoupon() async {
+    final remote = widget.rentals.remote;
+    if (remote == null || _couponLoading) return;
+    setState(() => _couponLoading = true);
+    try {
+      final uri = _apiUri(remote.client.baseUrl, 'coupons/me');
+      final data = await remote.client.getJson(uri);
+      if (!mounted) return;
+      if (data is Map<String, dynamic>) {
+        setState(() => _couponStatus = data);
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _couponLoading = false);
+    }
+  }
+
+  Future<void> _sendChat(String rawText) async {
+    final text = rawText.trim();
+    if (text.isEmpty || _chatSending) return;
+    _chatController.clear();
+    setState(() {
+      _chatMessages.add((isUser: true, text: text));
+      _chatSending = true;
+    });
+    final remote = widget.rentals.remote;
+    if (remote == null) {
+      setState(() {
+        _chatMessages.add((
+          isUser: false,
+          text:
+              'Puedo ayudarte con rentas, envíos, cupones de \$50 MXN, pagos, reportes o publicación de artículos. Conéctate al servidor para respuestas completas.',
+        ));
+        _chatSending = false;
+      });
+      return;
+    }
+    try {
+      final uri = _apiUri(remote.client.baseUrl, 'support/chat');
+      final res = await remote.client.postJson(uri, {'message': text});
+      if (!mounted) return;
+      if (res is Map<String, dynamic>) {
+        final reply = '${res['reply'] ?? ''}';
+        final suggestions = (res['suggestions'] as List?)
+            ?.whereType<String>()
+            .toList();
+        setState(() {
+          if (reply.isNotEmpty) {
+            _chatMessages.add((isUser: false, text: reply));
+          }
+          if (suggestions != null && suggestions.isNotEmpty) {
+            _chatSuggestions = suggestions;
+          }
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _chatMessages.add((
+          isUser: false,
+          text: 'No pude consultar al asistente en este momento. Intenta de nuevo.',
+        ));
+      });
+    } finally {
+      if (mounted) setState(() => _chatSending = false);
     }
   }
 
@@ -238,6 +333,8 @@ class _ProfilePageState extends State<ProfilePage> {
                   _loadAnalytics();
                 } else if (_section == _Section.ownerReports) {
                   _loadOwnerReports();
+                } else if (_section == _Section.coupons) {
+                  _loadCoupon();
                 } else {
                   widget.rentals.refresh();
                 }
@@ -1044,10 +1141,121 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         );
       case _Section.coupons:
-        return const _Empty(
-          Icons.confirmation_number_outlined,
-          'Sin cupones disponibles',
-          'Actualmente no hay promociones activas para tu cuenta.',
+        if (widget.rentals.remote == null) {
+          return const _Empty(
+            Icons.confirmation_number_outlined,
+            'Sin cupones disponibles',
+            'Actualmente no hay promociones activas para tu cuenta.',
+          );
+        }
+        if (_couponLoading && _couponStatus == null) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+        final st = _couponStatus;
+        final secs = (st?['browsing_seconds'] as num?)?.toInt() ?? 0;
+        final req = (st?['required_seconds'] as num?)?.toInt() ?? 600;
+        final rem = (st?['remaining_seconds'] as num?)?.toInt() ?? req;
+        final unlocked = st?['unlocked'] == true;
+        final used = st?['used'] == true;
+        final progress = (secs / req).clamp(0.0, 1.0);
+        final remMin = (rem / 60).ceil();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Panel(
+              title: 'Recompensa por tiempo navegando',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        unlocked
+                            ? (used
+                                  ? 'Ya utilizaste tu cupón USUS50 de \$50 MXN.'
+                                  : '¡Felicidades! Desbloqueaste tu cupón USUS50 de \$50 MXN para tu próxima renta.')
+                            : 'Navega más de 10 minutos en Usus para recibir \$50 MXN de descuento en tu próxima renta (te faltan aprox. $remMin min).',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 12),
+                      LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 8,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Tiempo acumulado: ${(secs / 60).toStringAsFixed(1)} / ${(req / 60).toStringAsFixed(0)} min',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (unlocked) ...[
+              const SizedBox(height: 16),
+              Card(
+                color: used ? context.colors.surface : AppColors.espresso,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: AppColors.mustard, width: 1.5),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.confirmation_number_rounded,
+                        color: AppColors.mustard,
+                        size: 36,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'USUS50 · \$50 MXN',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                color: used
+                                    ? context.colors.onSurface
+                                    : AppColors.mustard,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              used
+                                  ? 'Cupón canjeado'
+                                  : 'Aplícalo automáticamente al confirmar tu próxima renta en el carrito.',
+                              style: TextStyle(
+                                color: used
+                                    ? context.colors.onSurfaceVariant
+                                    : AppColors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Chip(label: Text(used ? 'Usado' : 'Disponible')),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
         );
       case _Section.billing:
         if (orders.isEmpty) {
@@ -1134,19 +1342,103 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         );
       case _Section.help:
-        return _Panel(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _link(
-              _Section.history,
-              'Selecciona una renta para rastrear su envío o reportar un problema.',
+            _Panel(
+              title: 'Asistente virtual Usus',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final msg in _chatMessages)
+                        Align(
+                          alignment: msg.isUser
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            decoration: BoxDecoration(
+                              color: msg.isUser
+                                  ? AppColors.mustard
+                                  : context.colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              msg.text,
+                              style: TextStyle(
+                                color: msg.isUser
+                                    ? AppColors.espresso
+                                    : context.colors.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (_chatSending) const LinearProgressIndicator(),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final s in _chatSuggestions)
+                            ActionChip(
+                              label: Text(s),
+                              onPressed: () => _sendChat(s),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _chatController,
+                              decoration: const InputDecoration(
+                                hintText: 'Escribe tu duda aquí...',
+                                border: OutlineInputBorder(),
+                              ),
+                              onSubmitted: _sendChat,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            onPressed: _chatSending
+                                ? null
+                                : () => _sendChat(_chatController.text),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.mustard,
+                              foregroundColor: AppColors.espresso,
+                            ),
+                            icon: const Icon(Icons.send_rounded, size: 18),
+                            label: const Text('Enviar'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            _link(
-              _Section.faq,
-              'Consulta cómo rentar, guardar artículos y elegir la entrega.',
-            ),
-            _link(
-              _Section.billing,
-              'Revisa importes y formas de pago de tus rentas.',
+            const SizedBox(height: 16),
+            _Panel(
+              title: 'Accesos rápidos',
+              children: [
+                _link(
+                  _Section.history,
+                  'Consulta los artículos que pediste en renta y su envío.',
+                ),
+                _link(
+                  _Section.faq,
+                  'Revisa preguntas frecuentes sobre fechas y entregas.',
+                ),
+              ],
             ),
           ],
         );
@@ -1173,18 +1465,55 @@ class _ProfilePageState extends State<ProfilePage> {
         );
       case _Section.terms:
         return const _Panel(
-          title: 'Uso de la demostración',
+          title: 'Términos y condiciones de Usus',
           children: [
             ListTile(
-              title: Text('Datos de prueba'),
+              leading: Icon(Icons.verified_user_outlined),
+              title: Text('1. Uso de la plataforma y cuenta'),
               subtitle: Text(
-                'Usa información ficticia para registrar tu cuenta y probar el pago. Puedes consultar tus rentas desde el perfil.',
+                'El usuario se compromete a proporcionar datos verídicos, mantener la confidencialidad de sus credenciales y utilizar la plataforma únicamente para la renta lícita de herramientas, mobiliario y equipo.',
               ),
             ),
             ListTile(
-              title: Text('Registro de pagos'),
+              leading: Icon(Icons.event_available_outlined),
+              title: Text('2. Reservas, fechas y tarifas'),
               subtitle: Text(
-                'El proyecto registra el método de pago y el importe de la renta. Usa tarjetas ficticias durante las pruebas.',
+                'El cálculo de renta incluye tanto el día de inicio como el último día seleccionado. No está permitido rentar artículos publicados por la misma cuenta propietaria.',
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.local_shipping_outlined),
+              title: Text('3. Entrega a domicilio y recolección'),
+              subtitle: Text(
+                'El arrendatario puede elegir envío a domicilio en zonas operativas de Aguascalientes o recolección directa en el punto indicado por el arrendador cuando esté habilitado.',
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.shield_outlined),
+              title: Text('4. Depósito en garantía y cuidado del artículo'),
+              subtitle: Text(
+                'Cuando un artículo requiere depósito en garantía, este se muestra desglosado antes del pago y es reembolsable al confirmarse la devolución en buen estado físico y con todos sus accesorios.',
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.update_outlined),
+              title: Text('5. Cancelaciones, extensión y devoluciones'),
+              subtitle: Text(
+                'Las rentas en preparación pueden cancelarse o ajustarse desde el seguimiento. Una vez entregado el artículo, pueden extenderse días o iniciar el flujo de devolución hasta su recepción confirmada.',
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.lock_outline_rounded),
+              title: Text('6. Reportes y privacidad de datos'),
+              subtitle: Text(
+                'Los reportes de incidencias son privados entre el reportante y el arrendador. Usus protege contraseñas, teléfonos y sesiones mediante cifrado y control de acceso por roles.',
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.science_outlined),
+              title: Text('Uso de la demostración'),
+              subtitle: Text(
+                'Durante pruebas académicas utiliza datos y tarjetas de prueba; todos los movimientos y comprobantes se registran para validación operativa.',
               ),
             ),
           ],
@@ -1195,9 +1524,23 @@ class _ProfilePageState extends State<ProfilePage> {
           children: [
             ListTile(
               leading: Icon(Icons.swap_horiz_rounded),
-              title: Text('Usus'),
+              title: Text('Usus · Renta lo que necesitas'),
               subtitle: Text(
-                'Encuentra herramientas y equipo cerca de ti, publica artículos que quieras compartir y administra tus rentas desde una sola cuenta.',
+                'Plataforma distribuida y multiplataforma nacida para digitalizar "Renta de Mesas y Sillas Arriaga" en Aguascalientes, conectando a personas y negocios que rentan mobiliario, herramientas, audio, jardinería y equipo.',
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.school_outlined),
+              title: Text('Proyecto Integrador · UAA'),
+              subtitle: Text(
+                'Desarrollado en la Universidad Autónoma de Aguascalientes (UAA), Centro de Ciencias Básicas, Ingeniería en Sistemas Computacionales (7° semestre, Plan 2023) por Juan Daniel Arriaga Vera y Omar Romero López.',
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.layers_outlined),
+              title: Text('Arquitectura y tecnología'),
+              subtitle: Text(
+                'Cliente único en Flutter (Android, Web y Escritorio), API REST en Python (FastAPI, pandas, Matplotlib), clúster distribuido PostgreSQL 16 con alta disponibilidad (Patroni + etcd 2+1 sobre Tailscale), MongoDB analítico y seguridad con Argon2id, Fernet, Ed25519, JWT y HTTPS.',
               ),
             ),
           ],

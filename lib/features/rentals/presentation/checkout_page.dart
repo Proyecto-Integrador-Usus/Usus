@@ -50,8 +50,33 @@ class _CheckoutPageState extends State<CheckoutPage> {
   bool _acceptedTerms = true;
   bool _submitting = false;
   String? _termsError;
+  double _availableDiscount = 0.0;
+  bool _applyCoupon = false;
 
   static const _nodos = ['Zona Centro', 'Zona Norte', 'Zona Sur'];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCoupon();
+  }
+
+  Future<void> _loadCoupon() async {
+    final remote = widget.rentals.remote;
+    if (remote == null) return;
+    try {
+      final base = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+      final data = await remote.client.getJson(Uri.parse('$base/coupons/me'));
+      if (!mounted || data is! Map<String, dynamic>) return;
+      final discount = (data['discount_mxn'] as num?)?.toDouble() ?? 0.0;
+      if (discount > 0) {
+        setState(() {
+          _availableDiscount = discount;
+          _applyCoupon = true;
+        });
+      }
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -115,6 +140,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
             'OXXO-${DateTime.now().millisecondsSinceEpoch % 1000000}';
     }
 
+    final discount = _applyCoupon ? _availableDiscount : 0.0;
+    final finalTotal = (widget.cart.total - discount)
+        .clamp(1.0, widget.cart.total)
+        .toDouble();
+
     late final RentalOrder order;
     try {
       order = await widget.rentals.createOrder(
@@ -130,11 +160,21 @@ class _CheckoutPageState extends State<CheckoutPage> {
         rentalSubtotal: widget.cart.rentalSubtotal,
         shippingCost: widget.cart.shippingCost,
         depositTotal: widget.cart.depositTotal,
-        totalAmount: widget.cart.total,
+        totalAmount: finalTotal,
         paymentMethod: _paymentMethod,
         paymentDetail: paymentDetail,
         paymentReference: paymentReference,
       );
+      if (discount > 0 && widget.rentals.remote != null) {
+        try {
+          final base = widget.rentals.remote!.client.baseUrl
+              .replaceFirst(RegExp(r'/+$'), '');
+          await widget.rentals.remote!.client.postJson(
+            Uri.parse('$base/coupons/redeem'),
+            const {},
+          );
+        } catch (_) {}
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -278,6 +318,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
               cart: cart,
               submitting: _submitting,
               onConfirm: _submit,
+              availableDiscount: _availableDiscount,
+              applyCoupon: _applyCoupon,
+              onCouponChanged: (v) => setState(() => _applyCoupon = v),
             );
 
             return SingleChildScrollView(
@@ -432,11 +475,17 @@ class _CheckoutSummaryCard extends StatelessWidget {
     required this.cart,
     required this.submitting,
     required this.onConfirm,
+    this.availableDiscount = 0.0,
+    this.applyCoupon = false,
+    this.onCouponChanged,
   });
 
   final CartController cart;
   final bool submitting;
   final VoidCallback onConfirm;
+  final double availableDiscount;
+  final bool applyCoupon;
+  final ValueChanged<bool>? onCouponChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -518,6 +567,23 @@ class _CheckoutSummaryCard extends StatelessWidget {
                   pesos(cart.depositTotal),
                   muted: true,
                 ),
+                if (availableDiscount > 0) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text(
+                      'Aplicar cupón USUS50',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      'Descuento de -${pesos(availableDiscount)}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    value: applyCoupon,
+                    onChanged: onCouponChanged,
+                  ),
+                ],
                 Divider(height: 24, color: context.colors.outlineVariant),
                 Row(
                   children: [
@@ -531,7 +597,13 @@ class _CheckoutSummaryCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      pesos(cart.total),
+                      pesos(
+                        applyCoupon
+                            ? (cart.total - availableDiscount)
+                                .clamp(1.0, cart.total)
+                                .toDouble()
+                            : cart.total,
+                      ),
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
