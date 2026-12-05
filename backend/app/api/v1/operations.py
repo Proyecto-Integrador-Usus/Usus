@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_mongo_db, get_operations_repo
+from app.core.config import Settings, get_settings
 from app.core.security import AuthenticatedUser, get_current_user, require_roles
 from app.db.mongo import MongoDatabase
 from app.repositories.operations_repository import OperationsRepository
@@ -14,6 +15,7 @@ from app.schemas.models import (
 )
 from app.services.chatbot_service import answer_question
 from app.services.coupons_service import CouponsService
+from app.services.routing_service import DEPOTS, RoutingService
 
 router = APIRouter(prefix="/api/v1", tags=["Operaciones"])
 
@@ -134,3 +136,35 @@ def redeem_coupon(
 @router.post("/support/chat")
 def support_chat(payload: ChatRequest) -> dict:
     return answer_question(payload.message)
+
+
+class RouteEstimateRequest(BaseModel):
+    address: str = Field(default="", max_length=240)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+
+
+@router.get("/routing/zones")
+def routing_zones() -> list[dict]:
+    return [
+        {
+            "zona": d.name,
+            "label": d.label,
+            "lat": d.lat,
+            "lng": d.lng,
+        }
+        for d in DEPOTS.values()
+    ]
+
+
+@router.post("/routing/estimate")
+def estimate_route(
+    payload: RouteEstimateRequest,
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    service = RoutingService(google_api_key=settings.google_maps_api_key)
+    return service.estimate_route(
+        address=payload.address,
+        lat=payload.lat,
+        lng=payload.lng,
+    )

@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 120
     cors_origins: str = "*"
     charts_dir: str = "generated_charts"
+    google_maps_api_key: str = ""
 
 
 @lru_cache

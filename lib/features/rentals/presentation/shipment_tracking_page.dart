@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../auth/data/auth_repository.dart';
 import '../data/rentals_controller.dart';
 import '../domain/rental_order.dart';
+import 'route_map_card.dart';
 
 class ShipmentTrackingPage extends StatefulWidget {
   const ShipmentTrackingPage({
@@ -27,6 +28,29 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
   final _reviewController = TextEditingController();
   String? _reviewError;
   bool _saving = false;
+  Map<String, dynamic>? _routeData;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoute();
+  }
+
+  Future<void> _loadRoute() async {
+    final remote = widget.rentals.remote;
+    if (remote == null) return;
+    final order = widget.rentals.byId(widget.orderId);
+    if (order == null || order.shipment.direccion.trim().isEmpty) return;
+    try {
+      final base = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+      final res = await remote.client.postJson(
+        Uri.parse('$base/routing/estimate'),
+        {'address': order.shipment.direccion},
+      );
+      if (!mounted || res is! Map<String, dynamic>) return;
+      setState(() => _routeData = res);
+    } catch (_) {}
+  }
 
   Future<bool> _save(Future<void> Function() action) async {
     if (_saving) return false;
@@ -351,6 +375,18 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
                             () => widget.rentals.advanceShipment(order.idRenta),
                           ),
                   ),
+                  if (_routeData != null)
+                    RouteMapCard(
+                      routeData: _routeData!,
+                      stageLabel: order.shipment.stage.label,
+                      progress: switch (order.shipment.stage) {
+                        ShipmentStage.preparing => 0.08,
+                        ShipmentStage.inTransit => 0.55,
+                        ShipmentStage.delivered => 1.0,
+                        ShipmentStage.returning => 0.5,
+                        ShipmentStage.completed => 1.0,
+                      },
+                    ),
                   const SizedBox(height: 16),
                   _TimelineCard(
                     shipment: order.shipment,
