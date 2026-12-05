@@ -271,7 +271,7 @@ class OperationsRepository:
                 """
                 SELECT rep.id_reporte, rep.id_renta, rep.zona, rep.tipo,
                        rep.descripcion, rep.fecha, rep.estado,
-                       a.id_articulo, a.titulo AS articulo_titulo,
+                       a.id_articulo, a.nombre AS articulo_titulo,
                        up.nombre AS reportante_nombre,
                        up.apellido_paterno AS reportante_apellido
                 FROM reporte rep

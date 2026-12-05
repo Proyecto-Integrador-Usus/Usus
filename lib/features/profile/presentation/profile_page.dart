@@ -226,6 +226,26 @@ class _ProfilePageState extends State<ProfilePage> {
           if (_section == _Section.favorites && widget.cartAction != null)
             widget.cartAction!,
           IconButton(
+            tooltip: 'Actualizar información',
+            color: AppColors.white,
+            onPressed: () {
+              setState(() {
+                if (_section == _Section.listings) {
+                  _listings = widget.loadMyProducts();
+                } else if (_section == _Section.ownerRentals) {
+                  widget.rentals.loadOwnerRentals();
+                } else if (_section == _Section.analytics) {
+                  _loadAnalytics();
+                } else if (_section == _Section.ownerReports) {
+                  _loadOwnerReports();
+                } else {
+                  widget.rentals.refresh();
+                }
+              });
+            },
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+          IconButton(
             tooltip: 'Volver al inicio',
             color: AppColors.mustard,
             onPressed: () => Navigator.pop(context),
