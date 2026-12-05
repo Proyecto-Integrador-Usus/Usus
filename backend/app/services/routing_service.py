@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -99,8 +102,10 @@ class RoutingService:
 
     @staticmethod
     def _http_get_json(url: str, headers: dict[str, str] | None = None) -> dict | list:
+        if not url.startswith("https://"):
+            raise ValueError("Solo se permiten consultas HTTPS")
         req = urllib.request.Request(url, headers=headers or {})
-        with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=5) as resp:  # nosec B310
             return json.loads(resp.read().decode("utf-8"))
 
     def geocode_address(self, address: str) -> tuple[float, float, str, str]:
@@ -122,8 +127,8 @@ class RoutingService:
                         str(first.get("formatted_address", cleaned)),
                         "google_maps",
                     )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Google Geocoding fallback: %s", exc)
 
         try:
             q = urllib.parse.quote(f"{cleaned}, Aguascalientes, Mexico")
@@ -142,8 +147,8 @@ class RoutingService:
                     str(first.get("display_name", cleaned)),
                     "openstreetmap",
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Nominatim geocoding fallback: %s", exc)
 
         lowered = cleaned.lower()
         for keyword, _zone, lat, lng in _FALLBACK_KEYWORDS:
@@ -201,8 +206,8 @@ class RoutingService:
                         or [[depot.lat, depot.lng], [dest_lat, dest_lng]],
                         "provider": "google_maps",
                     }
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Google Directions fallback: %s", exc)
 
         try:
             url = (
@@ -233,8 +238,8 @@ class RoutingService:
                     or [[depot.lat, depot.lng], [dest_lat, dest_lng]],
                     "provider": f"{provider}+osrm",
                 }
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("OSRM routing fallback: %s", exc)
 
         air_km = _haversine_km(depot.lat, depot.lng, dest_lat, dest_lng)
         road_km = round(max(1.2, air_km * 1.32), 1)
