@@ -68,22 +68,62 @@ class AnalyticsService:
         df["fecha_inicio"] = pd.to_datetime(df["fecha_inicio"])
         return df
 
+    ALL_ZONES = ("Norte", "Centro", "Sur")
+
     def compute_aggregates(self, df: pd.DataFrame) -> dict:
+        if df.empty:
+            return {
+                "total_rentas": 0,
+                "ingresos_totales": 0.0,
+                "por_zona": [
+                    {"zona": z, "rentas": 0, "ingresos": 0.0}
+                    for z in self.ALL_ZONES
+                ],
+                "por_categoria": [],
+                "por_estado": [],
+                "tendencia_mensual": [],
+            }
+
+        by_status = (
+            df.groupby("estado", as_index=False)
+            .agg(rentas=("id_renta", "count"), ingresos=("monto_total", "sum"))
+            .sort_values("rentas", ascending=False)
+        )
+
         active = df[df["estado"] != "cancelada"].copy()
         if active.empty:
             return {
                 "total_rentas": 0,
                 "ingresos_totales": 0.0,
-                "por_zona": [],
+                "por_zona": [
+                    {"zona": z, "rentas": 0, "ingresos": 0.0}
+                    for z in self.ALL_ZONES
+                ],
                 "por_categoria": [],
+                "por_estado": by_status.to_dict(orient="records"),
                 "tendencia_mensual": [],
             }
 
-        by_zone = (
-            active.groupby("zona", as_index=False)
-            .agg(rentas=("id_renta", "count"), ingresos=("monto_total", "sum"))
-            .sort_values("ingresos", ascending=False)
+        by_zone_raw = active.groupby("zona", as_index=False).agg(
+            rentas=("id_renta", "count"), ingresos=("monto_total", "sum")
         )
+        zone_map = {
+            r["zona"]: {
+                "zona": r["zona"],
+                "rentas": int(r["rentas"]),
+                "ingresos": float(r["ingresos"]),
+            }
+            for r in by_zone_raw.to_dict(orient="records")
+        }
+        por_zona = [
+            zone_map.get(z, {"zona": z, "rentas": 0, "ingresos": 0.0})
+            for z in self.ALL_ZONES
+        ]
+        for extra_z, extra_row in zone_map.items():
+            if extra_z not in self.ALL_ZONES:
+                por_zona.append(extra_row)
+        por_zona.sort(key=lambda r: r["ingresos"], reverse=True)
+
         by_cat = (
             active.groupby("categoria", as_index=False)
             .agg(rentas=("id_renta", "count"), ingresos=("monto_total", "sum"))
@@ -99,8 +139,9 @@ class AnalyticsService:
         return {
             "total_rentas": int(len(active)),
             "ingresos_totales": round(float(active["monto_total"].sum()), 2),
-            "por_zona": by_zone.to_dict(orient="records"),
+            "por_zona": por_zona,
             "por_categoria": by_cat.to_dict(orient="records"),
+            "por_estado": by_status.to_dict(orient="records"),
             "tendencia_mensual": monthly.to_dict(orient="records"),
         }
 
@@ -111,12 +152,17 @@ class AnalyticsService:
         ax.grid(axis="y", linestyle="--", alpha=0.25)
 
     def _chart_ingresos_zona(self, ax, summary: dict) -> None:
-        zonas = [r["zona"] for r in summary["por_zona"]] or ["Sin datos"]
-        ingresos = [float(r["ingresos"]) for r in summary["por_zona"]] or [0.0]
-        palette = ["#3B2F2F", "#D4AF37", "#B08D57"]
-        barras = ax.bar(zonas, ingresos, color=palette[: len(zonas)])
+        rows = summary.get("por_zona") or [
+            {"zona": z, "ingresos": 0.0} for z in self.ALL_ZONES
+        ]
+        zonas = [r["zona"] for r in rows]
+        ingresos = [float(r["ingresos"]) for r in rows]
+        palette = ["#3B2F2F", "#D4AF37", "#2A9D8F", "#457B9D"]
+        colors = [palette[i % len(palette)] for i in range(len(zonas))]
+        barras = ax.bar(zonas, ingresos, color=colors)
         ax.bar_label(barras, fmt="$%.0f", padding=3, fontsize=9)
-        ax.set_ylim(0, max(ingresos, default=1) * 1.18 or 1)
+        top = max(ingresos, default=0.0)
+        ax.set_ylim(0, top * 1.18 if top > 0 else 100)
         ax.set_title("Ingresos por Zona Operativa (Aguascalientes)", fontweight="bold")
         ax.set_ylabel("Ingresos (MXN)")
         self._style_axis(ax)
@@ -124,33 +170,53 @@ class AnalyticsService:
     def _chart_rentas_categoria(self, ax, summary: dict) -> None:
         cats = [r["categoria"] for r in summary["por_categoria"]] or ["Sin datos"]
         rentas = [int(r["rentas"]) for r in summary["por_categoria"]] or [0]
-        barras = ax.barh(cats, rentas, color="#B08D57")
+        palette = [
+            "#D4AF37",
+            "#2A9D8F",
+            "#E76F51",
+            "#3B2F2F",
+            "#457B9D",
+            "#9B5DE5",
+            "#F4A261",
+        ]
+        colors = [palette[i % len(palette)] for i in range(len(cats))]
+        barras = ax.barh(cats, rentas, color=colors)
         ax.bar_label(barras, fmt="%.0f", padding=3, fontsize=9)
-        ax.set_xlim(0, max(rentas, default=1) * 1.18 or 1)
+        top = max(rentas, default=0)
+        ax.set_xlim(0, top * 1.18 if top > 0 else 5)
         ax.set_title("Demanda de Rentas por Categoría", fontweight="bold")
         ax.set_xlabel("Número de rentas")
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
         ax.grid(axis="x", linestyle="--", alpha=0.25)
 
-    def _chart_tendencia_mensual(self, ax, summary: dict) -> None:
-        meses = [r["mes"] for r in summary["tendencia_mensual"]] or ["N/A"]
-        ingresos = [float(r["ingresos"]) for r in summary["tendencia_mensual"]] or [0.0]
-        ax.plot(meses, ingresos, marker="o", color="#2A9D8F", linewidth=2.2)
-        ax.fill_between(meses, ingresos, color="#2A9D8F", alpha=0.12)
-        for x, y in zip(meses, ingresos):
-            ax.annotate(
-                f"${y:,.0f}",
-                (x, y),
-                textcoords="offset points",
-                xytext=(0, 7),
-                ha="center",
-                fontsize=8,
-            )
-        ax.set_ylim(0, max(ingresos, default=1) * 1.22 or 1)
-        ax.set_title("Tendencia Mensual de Ingresos", fontweight="bold")
-        ax.set_ylabel("Ingresos (MXN)")
-        ax.tick_params(axis="x", rotation=35)
+    def _chart_estado_rentas(self, ax, summary: dict) -> None:
+        rows = summary.get("por_estado") or [
+            {"estado": "Sin datos", "rentas": 0, "ingresos": 0.0}
+        ]
+        estados = [str(r["estado"]).replace("_", " ").capitalize() for r in rows]
+        rentas = [int(r["rentas"]) for r in rows]
+        ingresos = [float(r["ingresos"]) for r in rows]
+        status_colors = {
+            "Finalizada": "#2A9D8F",
+            "Confirmada": "#D4AF37",
+            "Activa": "#457B9D",
+            "En curso": "#3A86FF",
+            "Reservada": "#9B5DE5",
+            "Cancelada": "#E76F51",
+        }
+        fallback = ["#2A9D8F", "#D4AF37", "#457B9D", "#E76F51", "#9B5DE5", "#F4A261"]
+        colors = [
+            status_colors.get(est, fallback[i % len(fallback)])
+            for i, est in enumerate(estados)
+        ]
+        barras = ax.bar(estados, rentas, color=colors)
+        labels = [f"{r:,}\n(${inc:,.0f})" for r, inc in zip(rentas, ingresos)]
+        ax.bar_label(barras, labels=labels, padding=3, fontsize=8)
+        top = max(rentas, default=0)
+        ax.set_ylim(0, top * 1.25 if top > 0 else 5)
+        ax.set_title("Distribución Global de Rentas por Estado", fontweight="bold")
+        ax.set_ylabel("Cantidad de rentas")
         self._style_axis(ax)
 
     def generate_charts(
@@ -161,8 +227,11 @@ class AnalyticsService:
         specs = [
             ("ingresos_por_zona.png", (7, 4), self._chart_ingresos_zona),
             ("rentas_por_categoria.png", (8, 4), self._chart_rentas_categoria),
-            ("tendencia_mensual.png", (9, 4), self._chart_tendencia_mensual),
         ]
+        if owner_id is None:
+            specs.append(
+                ("distribucion_estados.png", (8, 4.2), self._chart_estado_rentas)
+            )
         generated: list[str] = []
         for filename, size, drawer in specs:
             fig, ax = plt.subplots(figsize=size)
@@ -236,8 +305,12 @@ class AnalyticsService:
             return {
                 "total_rentas": 0,
                 "ingresos_totales": 0.0,
-                "por_zona": [],
+                "por_zona": [
+                    {"zona": z, "rentas": 0, "ingresos": 0.0}
+                    for z in self.ALL_ZONES
+                ],
                 "por_categoria": [],
+                "por_estado": [],
                 "tendencia_mensual": [],
                 "charts": [],
                 "generated_at": None,

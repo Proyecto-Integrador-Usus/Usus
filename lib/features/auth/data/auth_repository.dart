@@ -4,12 +4,22 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 
 class AccountProfile {
-  const AccountProfile(this.firstName, this.lastName, this.email, this.address, {this.userId});
+  const AccountProfile(
+    this.firstName,
+    this.lastName,
+    this.email,
+    this.address, {
+    this.userId,
+    this.role = 'arrendador',
+  });
   final int? userId;
   final String firstName;
   final String lastName;
   final String email;
   final String address;
+  final String role;
+
+  bool get isAdmin => role.toLowerCase() == 'administrador';
 }
 
 class AuthFailure implements Exception {
@@ -21,12 +31,23 @@ abstract interface class AuthRepository {
   Future<void> logout();
   Future<AccountProfile> login(String email, String password);
   Future<AccountProfile> register(AccountProfile profile, String password);
+  Future<AccountProfile> updateProfile(AccountProfile profile);
 }
 
 // Datos volátiles para la maqueta. Python validará las credenciales.
 class DemoAuthRepository implements AuthRepository {
   @override
   Future<void> logout() async {}
+
+  @override
+  Future<AccountProfile> updateProfile(AccountProfile profile) async {
+    final key = _key(profile.email);
+    final existing = _accounts[key];
+    if (existing != null) {
+      _accounts[key] = (profile: profile, verifier: existing.verifier);
+    }
+    return profile;
+  }
 
   final _accounts = <String, ({AccountProfile profile, Digest verifier})>{};
   final _mac = Hmac(

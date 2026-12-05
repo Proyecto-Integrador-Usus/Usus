@@ -142,6 +142,9 @@ class RouteEstimateRequest(BaseModel):
     address: str = Field(default="", max_length=240)
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
+    origin_address: str = Field(default="", max_length=240)
+    origin_lat: float | None = Field(default=None, ge=-90, le=90)
+    origin_lng: float | None = Field(default=None, ge=-180, le=180)
 
 
 @router.get("/routing/zones")
@@ -167,4 +170,7 @@ def estimate_route(
         address=payload.address,
         lat=payload.lat,
         lng=payload.lng,
+        origin_address=payload.origin_address,
+        origin_lat=payload.origin_lat,
+        origin_lng=payload.origin_lng,
     )

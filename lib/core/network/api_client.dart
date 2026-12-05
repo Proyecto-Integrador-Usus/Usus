@@ -71,6 +71,21 @@ class ApiClient {
     }
   }
 
+  Future<Object?> patchJson(Uri uri, Map<String, dynamic> body) async {
+    try {
+      final response = await _client
+          .patch(uri, headers: _headers(), body: jsonEncode(body))
+          .timeout(timeout);
+      return _decodeResponse(response);
+    } on TimeoutException {
+      throw const ApiException('Tiempo de espera agotado al actualizar datos.');
+    } on ApiException {
+      rethrow;
+    } catch (error) {
+      throw ApiException('No se pudo conectar con el servidor: $error');
+    }
+  }
+
   Object? _decodeResponse(http.Response response) {
     final text = utf8.decode(response.bodyBytes);
     final decoded = text.isNotEmpty ? jsonDecode(text) : null;

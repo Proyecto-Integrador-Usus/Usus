@@ -257,7 +257,13 @@ void main() {
         await tester.enterText(formFields.at(3), '1200');
         await tester.enterText(formFields.at(4), '300');
 
-        await tap(find.text('Zona Norte'));
+        // Tocar la zona Norte (parte superior) del mapa interactivo.
+        final mapFinder = find.byType(CustomPaint).last;
+        await tester.ensureVisible(mapFinder);
+        final topLeft = tester.getTopLeft(mapFinder);
+        final size = tester.getSize(mapFinder);
+        await tester.tapAt(Offset(topLeft.dx + size.width / 2, topLeft.dy + 20));
+        await tester.pumpAndSettle();
         await tap(find.byType(ElevatedButton));
 
         // La respuesta de la API conserva Otros al aplicar el filtro del catálogo.

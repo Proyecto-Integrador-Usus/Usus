@@ -43,9 +43,19 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
     if (order == null || order.shipment.direccion.trim().isEmpty) return;
     try {
       final base = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+      final firstProduct =
+          order.items.isNotEmpty ? order.items.first.product : null;
+      final originAddr = firstProduct == null
+          ? ''
+          : (firstProduct.pickupAddress.isNotEmpty
+                ? firstProduct.pickupAddress
+                : firstProduct.location);
       final res = await remote.client.postJson(
         Uri.parse('$base/routing/estimate'),
-        {'address': order.shipment.direccion},
+        {
+          'address': order.shipment.direccion,
+          if (originAddr.isNotEmpty) 'origin_address': originAddr,
+        },
       );
       if (!mounted || res is! Map<String, dynamic>) return;
       setState(() => _routeData = res);

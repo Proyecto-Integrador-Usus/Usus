@@ -79,3 +79,35 @@ class UserRepository:
         if row["telefono_cifrado"] is None:
             return row["telefono"]
         return phone_cipher().decrypt(bytes(row["telefono_cifrado"])).decode()
+
+    def update_profile(
+        self, user_id: int, nombre: str, apellido: str, direccion: str
+    ) -> dict:
+        with self._db.transaction() as cur:
+            cur.execute(
+                """
+                UPDATE usuario_publico
+                SET nombre = %s, apellido = %s
+                WHERE id_usuario = %s
+                """,
+                (nombre.strip(), apellido.strip(), user_id),
+            )
+            cur.execute(
+                """
+                UPDATE usuario_privado
+                SET direccion = %s
+                WHERE id_usuario = %s
+                RETURNING id_usuario, correo, direccion
+                """,
+                (direccion.strip(), user_id),
+            )
+            priv = cur.fetchone()
+            if priv is None:
+                raise NotFoundError("Usuario no encontrado")
+            return {
+                "user_id": priv["id_usuario"],
+                "email": priv["correo"],
+                "nombre": nombre.strip(),
+                "apellido": apellido.strip(),
+                "direccion": priv["direccion"],
+            }

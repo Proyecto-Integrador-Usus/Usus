@@ -29,6 +29,7 @@ class RestAuthRepository implements AuthRepository {
       data['email'],
       data['address'],
       userId: data['id'],
+      role: (data['role'] as String?) ?? 'arrendador',
     );
   }
 
@@ -57,6 +58,7 @@ class RestAuthRepository implements AuthRepository {
         'last': profile.lastName,
         'email': profile.email,
         'address': profile.address,
+        'role': profile.role,
       }),
     );
   }
@@ -81,6 +83,7 @@ class RestAuthRepository implements AuthRepository {
           email.trim(),
           response['direccion'] ?? '',
           userId: response['user_id'],
+          role: (response['role'] as String?) ?? 'arrendador',
         );
         await _persistToken(token, profile);
         return profile;
@@ -127,6 +130,7 @@ class RestAuthRepository implements AuthRepository {
           profile.email,
           profile.address,
           userId: response['user_id'],
+          role: (response['role'] as String?) ?? 'arrendador',
         );
         await _persistToken(token, registered);
         return registered;
@@ -140,6 +144,36 @@ class RestAuthRepository implements AuthRepository {
       final fallback = _fallback;
       if (fallback == null) throw AuthFailure(error.message);
       return fallback.register(profile, password);
+    }
+  }
+
+  @override
+  Future<AccountProfile> updateProfile(AccountProfile profile) async {
+    try {
+      final uri = Uri.parse('${_normalizedBaseUrl()}/auth/me');
+      final response = await apiClient.patchJson(uri, {
+        'nombre': profile.firstName.trim(),
+        'apellido': profile.lastName.trim(),
+        'direccion': profile.address.trim(),
+      });
+      if (response is Map<String, dynamic>) {
+        final updated = AccountProfile(
+          (response['nombre'] as String?) ?? profile.firstName.trim(),
+          (response['apellido'] as String?) ?? profile.lastName.trim(),
+          (response['email'] as String?) ?? profile.email,
+          (response['direccion'] as String?) ?? profile.address.trim(),
+          userId: response['user_id'] as int? ?? profile.userId,
+          role: (response['role'] as String?) ?? profile.role,
+        );
+        final token = apiClient.accessToken;
+        if (token != null && token.isNotEmpty) {
+          await _persistToken(token, updated);
+        }
+        return updated;
+      }
+      throw const AuthFailure('Respuesta inesperada al actualizar perfil.');
+    } on ApiException catch (error) {
+      throw AuthFailure(error.message);
     }
   }
 }

@@ -4,6 +4,7 @@ import '../../../core/format/money.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/file_download.dart';
+import '../../../core/validation/form_validators.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../cart/data/cart_controller.dart';
 import '../../catalog/domain/rental_product.dart';
@@ -18,6 +19,7 @@ enum _Section {
   ownerRentals('Mis artículos que otros rentaron', Icons.assignment_return_outlined),
   analytics('Analítica y gráficas', Icons.bar_chart_rounded),
   ownerReports('Reportes recibidos', Icons.report_problem_outlined),
+  admin('Panel Administrador', Icons.admin_panel_settings_outlined),
   history('Lo que pedí en renta', Icons.history_rounded),
   coupons('Cupones', Icons.confirmation_number_outlined),
   billing('Facturación', Icons.receipt_long_outlined),
@@ -49,6 +51,7 @@ class ProfilePage extends StatefulWidget {
     required this.onSortChanged,
     this.initialSection,
     this.onSectionChanged,
+    this.onUpdateProfile,
   });
 
   final AccountProfile account;
@@ -65,6 +68,7 @@ class ProfilePage extends StatefulWidget {
   final ValueChanged<String> onSortChanged;
   final String? initialSection;
   final ValueChanged<String>? onSectionChanged;
+  final Future<AccountProfile> Function(AccountProfile)? onUpdateProfile;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -86,6 +90,26 @@ class _ProfilePageState extends State<ProfilePage> {
   Map<String, dynamic>? _couponStatus;
   bool _couponLoading = false;
 
+  Map<String, dynamic>? _adminOverview;
+  Map<String, dynamic>? _adminAnalytics;
+  bool _adminLoading = false;
+  String? _adminError;
+  int _adminStamp = 0;
+
+  late AccountProfile _profile = widget.account;
+  bool _editingProfile = false;
+  bool _savingProfile = false;
+  final _profileFormKey = GlobalKey<FormState>();
+  late final TextEditingController _firstNameCtrl = TextEditingController(
+    text: widget.account.firstName,
+  );
+  late final TextEditingController _lastNameCtrl = TextEditingController(
+    text: widget.account.lastName,
+  );
+  late final TextEditingController _addressCtrl = TextEditingController(
+    text: widget.account.address,
+  );
+
   final TextEditingController _chatController = TextEditingController();
   bool _chatSending = false;
   final List<({bool isUser, String text})> _chatMessages = [
@@ -104,8 +128,49 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   void dispose() {
+    _firstNameCtrl.dispose();
+    _lastNameCtrl.dispose();
+    _addressCtrl.dispose();
     _chatController.dispose();
     super.dispose();
+  }
+
+  Future<void> _saveProfileChanges() async {
+    if (_savingProfile) return;
+    if (!(_profileFormKey.currentState?.validate() ?? false)) return;
+    final updater = widget.onUpdateProfile;
+    if (updater == null) return;
+    setState(() => _savingProfile = true);
+    try {
+      final updated = await updater(
+        AccountProfile(
+          _firstNameCtrl.text.trim(),
+          _lastNameCtrl.text.trim(),
+          _profile.email,
+          _addressCtrl.text.trim(),
+          userId: _profile.userId,
+          role: _profile.role,
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _profile = updated;
+        _editingProfile = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Datos personales actualizados.'),
+          duration: Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo guardar: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _savingProfile = false);
+    }
   }
 
   @override
@@ -114,6 +179,15 @@ class _ProfilePageState extends State<ProfilePage> {
     final target = _Section.values
         .where((s) => s.name == widget.initialSection)
         .firstOrNull;
+    if (widget.account.isAdmin &&
+        (target == null ||
+            (target != _Section.admin &&
+                target != _Section.profile &&
+                target != _Section.settings))) {
+      _section = _Section.admin;
+      _loadAdmin();
+      return;
+    }
     if (target != null && target != _Section.profile) {
       _section = target;
       if (target == _Section.listings) _listings = widget.loadMyProducts();
@@ -121,6 +195,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (target == _Section.analytics) _loadAnalytics();
       if (target == _Section.ownerReports) _loadOwnerReports();
       if (target == _Section.coupons) _loadCoupon();
+      if (target == _Section.admin && widget.account.isAdmin) _loadAdmin();
     }
   }
 
@@ -132,6 +207,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (section == _Section.analytics) _loadAnalytics();
       if (section == _Section.ownerReports) _loadOwnerReports();
       if (section == _Section.coupons) _loadCoupon();
+      if (section == _Section.admin && widget.account.isAdmin) _loadAdmin();
     });
     widget.onSectionChanged?.call(section.name);
   }
@@ -258,14 +334,76 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
-  Future<void> _downloadExport(String fileName) async {
+  Future<void> _loadAdmin() async {
+    final remote = widget.rentals.remote;
+    if (remote == null || _adminLoading) return;
+    setState(() {
+      _adminLoading = true;
+      _adminError = null;
+    });
+    try {
+      final uri = _apiUri(remote.client.baseUrl, 'admin/overview');
+      final data = await remote.client.getJson(uri);
+      if (!mounted) return;
+      setState(() {
+        _adminOverview = data is Map<String, dynamic> ? data : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _adminError = e.toString());
+    } finally {
+      if (mounted) setState(() => _adminLoading = false);
+    }
+  }
+
+  Future<void> _syncAdminAnalytics() async {
+    final remote = widget.rentals.remote;
+    if (remote == null || _adminLoading) return;
+    setState(() {
+      _adminLoading = true;
+      _adminError = null;
+    });
+    try {
+      final uri = _apiUri(remote.client.baseUrl, 'admin/analytics/sync');
+      final data = await remote.client.postJson(uri, const {});
+      if (!mounted) return;
+      setState(() {
+        _adminAnalytics = data is Map<String, dynamic> ? data : null;
+        _adminStamp = DateTime.now().millisecondsSinceEpoch;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _adminError = e.toString());
+    } finally {
+      if (mounted) setState(() => _adminLoading = false);
+    }
+  }
+
+  Future<void> _updateAdminReport(int reportId, String estado) async {
+    final remote = widget.rentals.remote;
+    if (remote == null) return;
+    try {
+      final uri = _apiUri(remote.client.baseUrl, 'admin/reports/$reportId');
+      await remote.client.patchJson(uri, {'estado': estado});
+      await _loadAdmin();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo actualizar el reporte: $e')),
+      );
+    }
+  }
+
+  Future<void> _downloadExport(String fileName, {bool admin = false}) async {
     final remote = widget.rentals.remote;
     if (remote == null) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
+      final prefix = admin ? 'admin/analytics/exports' : 'analytics/exports';
+      final stamp = admin ? _adminStamp : _analyticsStamp;
       final uri = _apiUri(
         remote.client.baseUrl,
-        'analytics/exports/$fileName?t=$_analyticsStamp',
+        '$prefix/$fileName?t=$stamp',
       );
       final token = remote.client.accessToken;
       final msg = await downloadExportFile(
@@ -295,6 +433,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final wide = MediaQuery.sizeOf(context).width >= 800;
     final menu = _ProfileMenu(
       selected: _section,
+      isAdmin: widget.account.isAdmin,
       onSelect: (section) {
         if (!wide) Navigator.pop(context);
         _select(section);
@@ -335,6 +474,8 @@ class _ProfilePageState extends State<ProfilePage> {
                   _loadOwnerReports();
                 } else if (_section == _Section.coupons) {
                   _loadCoupon();
+                } else if (_section == _Section.admin && widget.account.isAdmin) {
+                  _loadAdmin();
                 } else {
                   widget.rentals.refresh();
                 }
@@ -397,7 +538,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _identity(BuildContext context) {
-    final account = widget.account;
+    final account = _profile;
     final initials = [account.firstName, account.lastName]
         .where((name) => name.trim().isNotEmpty)
         .map((name) => name.trim().characters.first.toUpperCase())
@@ -479,7 +620,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _sectionBody(BuildContext context) {
-    final account = widget.account;
+    final account = _profile;
     final orders = widget.rentals.orders;
     switch (_section) {
       case _Section.profile:
@@ -487,38 +628,123 @@ class _ProfilePageState extends State<ProfilePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Panel(
-              title: 'Datos de contacto',
+              title: 'Datos personales y de contacto',
               children: [
-                ListTile(
-                  leading: const Icon(Icons.alternate_email_rounded),
-                  title: const Text('Correo electrónico'),
-                  subtitle: SelectableText(account.email),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.place_outlined),
-                  title: const Text('Dirección registrada'),
-                  subtitle: SelectableText(account.address),
-                ),
+                if (!_editingProfile) ...[
+                  ListTile(
+                    leading: const Icon(Icons.alternate_email_rounded),
+                    title: const Text('Correo electrónico'),
+                    subtitle: Text(account.email),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.place_outlined),
+                    title: const Text('Dirección registrada'),
+                    subtitle: Text(account.address),
+                    trailing: widget.onUpdateProfile == null
+                        ? null
+                        : IconButton(
+                            tooltip: 'Editar datos personales',
+                            onPressed: () {
+                              _firstNameCtrl.text = account.firstName;
+                              _lastNameCtrl.text = account.lastName;
+                              _addressCtrl.text = account.address;
+                              setState(() => _editingProfile = true);
+                            },
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                  ),
+                ] else
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Form(
+                      key: _profileFormKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            controller: _firstNameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Nombre(s)',
+                            ),
+                            validator: (v) => FormValidators.personName(
+                              v,
+                              fieldName: 'nombre',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _lastNameCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Apellidos',
+                            ),
+                            validator: (v) => FormValidators.personName(
+                              v,
+                              fieldName: 'apellido',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _addressCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Dirección registrada',
+                            ),
+                            validator: (v) =>
+                                FormValidators.address(v, minLength: 8),
+                          ),
+                          const SizedBox(height: 14),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.icon(
+                                onPressed:
+                                    _savingProfile ? null : _saveProfileChanges,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AppColors.mustard,
+                                  foregroundColor: AppColors.espresso,
+                                ),
+                                icon: const Icon(Icons.save_outlined, size: 18),
+                                label: Text(
+                                  _savingProfile
+                                      ? 'Guardando...'
+                                      : 'Guardar cambios',
+                                ),
+                              ),
+                              OutlinedButton(
+                                onPressed: _savingProfile
+                                    ? null
+                                    : () =>
+                                        setState(() => _editingProfile = false),
+                                child: const Text('Cancelar'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
-            const SizedBox(height: 16),
-            _Panel(
-              title: 'Mi actividad',
-              children: [
-                _link(
-                  _Section.favorites,
-                  widget.favorites.length == 1
-                      ? '1 artículo guardado'
-                      : '${widget.favorites.length} artículos guardados',
-                ),
-                _link(
-                  _Section.history,
-                  orders.length == 1
-                      ? '1 renta registrada'
-                      : '${orders.length} rentas registradas',
-                ),
-              ],
-            ),
+            if (!account.isAdmin) ...[
+              const SizedBox(height: 16),
+              _Panel(
+                title: 'Mi actividad',
+                children: [
+                  _link(
+                    _Section.favorites,
+                    widget.favorites.length == 1
+                        ? '1 artículo guardado'
+                        : '${widget.favorites.length} artículos guardados',
+                  ),
+                  _link(
+                    _Section.history,
+                    orders.length == 1
+                        ? '1 renta registrada'
+                        : '${orders.length} rentas registradas',
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             Align(
               alignment: Alignment.centerLeft,
@@ -839,7 +1065,10 @@ class _ProfilePageState extends State<ProfilePage> {
         final summary = _analyticsSummary;
         final totalRentas = summary?['total_rentas'] ?? 0;
         final ingresos = (summary?['ingresos_totales'] as num?)?.toDouble() ?? 0;
-        final charts = (summary?['charts'] as List?)?.whereType<String>().toList() ??
+        final charts = (summary?['charts'] as List?)
+                ?.whereType<String>()
+                .where((c) => c != 'tendencia_mensual.png')
+                .toList() ??
             const <String>[];
         final baseUrl = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
         final token = remote.client.accessToken;
@@ -848,11 +1077,9 @@ class _ProfilePageState extends State<ProfilePage> {
             : null;
         const descriptions = <String, String>{
           'ingresos_por_zona.png':
-              'Compara los ingresos generados por tus artículos en cada zona de Aguascalientes.',
+              'Compara los ingresos generados por tus artículos en las tres zonas (Norte, Centro y Sur).',
           'rentas_por_categoria.png':
               'Muestra qué categorías de tus publicaciones tienen mayor demanda.',
-          'tendencia_mensual.png':
-              'Evolución mensual de tus ingresos para detectar temporadas altas.',
         };
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1049,6 +1276,223 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 ),
               ),
+          ],
+        );
+      case _Section.admin:
+        final remote = widget.rentals.remote;
+        if (!account.isAdmin || remote == null) {
+          return const _Empty(
+            Icons.admin_panel_settings_outlined,
+            'Panel exclusivo de administrador',
+            'Inicia sesión con una cuenta con rol administrador para ver el estado global.',
+          );
+        }
+        final ov = _adminOverview;
+        final totals = ov?['totals'] as Map<String, dynamic>? ?? const {};
+        final nodes = (ov?['nodes'] as List?)?.whereType<Map<String, dynamic>>().toList() ??
+            const <Map<String, dynamic>>[];
+        final zones = (ov?['zones'] as List?)?.whereType<Map<String, dynamic>>().toList() ??
+            const <Map<String, dynamic>>[];
+        final reports = (ov?['reports'] as List?)?.whereType<Map<String, dynamic>>().toList() ??
+            const <Map<String, dynamic>>[];
+        final mongo = ov?['mongo'] as Map<String, dynamic>? ?? const {};
+        final charts = (_adminAnalytics?['charts'] as List?)?.whereType<String>().toList() ??
+            const <String>[];
+        final baseUrl = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+        final token = remote.client.accessToken;
+        final authHeaders = (token != null && token.isNotEmpty)
+            ? {'Authorization': 'Bearer $token'}
+            : null;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_adminLoading) const LinearProgressIndicator(),
+            if (_adminError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  _adminError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            _Panel(
+              title: 'Totales globales del sistema',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      _AdminKpi('Usuarios', '${totals['total_usuarios'] ?? 0}'),
+                      _AdminKpi('Artículos', '${totals['total_articulos'] ?? 0}'),
+                      _AdminKpi('Rentas totales', '${totals['total_rentas'] ?? 0}'),
+                      _AdminKpi('Rentas activas', '${totals['rentas_activas'] ?? 0}'),
+                      _AdminKpi(
+                        'Ingresos globales',
+                        pesos((totals['ingresos_totales'] as num?)?.toDouble() ?? 0),
+                      ),
+                      _AdminKpi('Pagos', '${totals['total_pagos'] ?? 0}'),
+                      _AdminKpi('Reseñas', '${totals['total_resenas'] ?? 0}'),
+                      _AdminKpi(
+                        'Reportes abiertos',
+                        '${totals['reportes_abiertos'] ?? 0} / ${totals['total_reportes'] ?? 0}',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _Panel(
+              title: 'Estado del clúster 2+1 y MongoDB',
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.storage_rounded,
+                    color: mongo['status'] == 'online'
+                        ? const Color(0xFF2A9D8F)
+                        : Theme.of(context).colorScheme.error,
+                  ),
+                  title: Text('MongoDB analítico: ${mongo['status'] ?? 'desconocido'}'),
+                  subtitle: Text(
+                    'Snapshots: ${mongo['analytics_snapshots'] ?? 0} · Cupones rastreados: ${mongo['coupons_tracked'] ?? 0} (desbloqueados: ${mongo['coupons_unlocked'] ?? 0})',
+                  ),
+                ),
+                if (nodes.isEmpty)
+                  const ListTile(
+                    leading: Icon(Icons.dns_outlined),
+                    title: Text('Nodos Patroni no disponibles en este momento'),
+                  )
+                else
+                  for (final node in nodes)
+                    ListTile(
+                      leading: Icon(
+                        Icons.dns_rounded,
+                        color: node['state'] == 'running' || node['state'] == 'streaming'
+                            ? const Color(0xFF2A9D8F)
+                            : Colors.amber,
+                      ),
+                      title: Text('${node['name']} (${node['role']})'),
+                      subtitle: Text(
+                        '${node['host']}:${node['port']} · Estado: ${node['state']} · Timeline: ${node['timeline'] ?? '-'} · Lag: ${node['lag'] ?? 0}',
+                      ),
+                    ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _Panel(
+              title: 'Fragmentación y operación por zona',
+              children: [
+                for (final z in zones)
+                  ListTile(
+                    leading: const Icon(Icons.place_outlined),
+                    title: Text('Zona ${z['zona']}'),
+                    subtitle: Text(
+                      '${z['articulos']} artículos · ${z['rentas']} rentas',
+                    ),
+                    trailing: Text(
+                      pesos((z['ingresos'] as num?)?.toDouble() ?? 0),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _Panel(
+              title: 'Gráficas globales del sistema',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: _adminLoading ? null : _syncAdminAnalytics,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.mustard,
+                          foregroundColor: AppColors.espresso,
+                        ),
+                        icon: const Icon(Icons.insights_rounded, size: 18),
+                        label: const Text('Generar gráficas globales'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: (_adminLoading || charts.isEmpty)
+                            ? null
+                            : () => _downloadExport(
+                                'resumen_analitica.json',
+                                admin: true,
+                              ),
+                        icon: const Icon(Icons.data_object_rounded, size: 18),
+                        label: const Text('JSON global'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: (_adminLoading || charts.isEmpty)
+                            ? null
+                            : () => _downloadExport(
+                                'ingresos_por_zona.csv',
+                                admin: true,
+                              ),
+                        icon: const Icon(Icons.table_chart_outlined, size: 18),
+                        label: const Text('CSV global'),
+                      ),
+                    ],
+                  ),
+                ),
+                for (final chartName in charts.where(
+                  (c) => c != 'tendencia_mensual.png',
+                ))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.network(
+                        '$baseUrl/admin/analytics/charts/$chartName?t=$_adminStamp',
+                        headers: authHeaders,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _Panel(
+              title: 'Gestión de reportes (${reports.length})',
+              children: [
+                if (reports.isEmpty)
+                  const ListTile(
+                    title: Text('No hay reportes registrados en el sistema.'),
+                  )
+                else
+                  for (final rep in reports)
+                    ListTile(
+                      title: Text(
+                        '${rep['articulo_nombre'] ?? 'Artículo'} · ${rep['tipo']}',
+                      ),
+                      subtitle: Text(
+                        '${rep['descripcion']}\nReportó: ${rep['reportante_nombre']} ${rep['reportante_apellido']} · Zona ${rep['zona']}',
+                      ),
+                      trailing: DropdownButton<String>(
+                        value: ['abierto', 'en_revision', 'resuelto']
+                                .contains(rep['estado'])
+                            ? rep['estado'] as String
+                            : 'abierto',
+                        items: const [
+                          DropdownMenuItem(value: 'abierto', child: Text('abierto')),
+                          DropdownMenuItem(value: 'en_revision', child: Text('en_revision')),
+                          DropdownMenuItem(value: 'resuelto', child: Text('resuelto')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null && rep['id_reporte'] is int) {
+                            _updateAdminReport(rep['id_reporte'] as int, val);
+                          }
+                        },
+                      ),
+                    ),
+              ],
+            ),
           ],
         );
       case _Section.history:
@@ -1558,9 +2002,14 @@ class _ProfilePageState extends State<ProfilePage> {
 }
 
 class _ProfileMenu extends StatelessWidget {
-  const _ProfileMenu({required this.selected, required this.onSelect});
+  const _ProfileMenu({
+    required this.selected,
+    required this.onSelect,
+    this.isAdmin = false,
+  });
   final _Section selected;
   final ValueChanged<_Section> onSelect;
+  final bool isAdmin;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -1569,27 +2018,36 @@ class _ProfileMenu extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
       children: [
         for (final section in _Section.values) ...[
-          if (section == _Section.help || section == _Section.terms)
-            Divider(height: 24, color: context.colors.outlineVariant),
-          ListTile(
-            dense: true,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            selected: selected == section,
-            selectedTileColor: AppColors.mustard.withValues(alpha: .18),
-            selectedColor: context.colors.onSurface,
-            leading: Icon(section.icon, size: 20),
-            title: Text(
-              section.label,
-              style: TextStyle(
-                fontWeight: selected == section
-                    ? FontWeight.w700
-                    : FontWeight.w500,
+          if (isAdmin &&
+              section != _Section.admin &&
+              section != _Section.profile &&
+              section != _Section.settings)
+            const SizedBox.shrink()
+          else if (!isAdmin && section == _Section.admin)
+            const SizedBox.shrink()
+          else ...[
+            if (section == _Section.help || section == _Section.terms)
+              Divider(height: 24, color: context.colors.outlineVariant),
+            ListTile(
+              dense: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
               ),
+              selected: selected == section,
+              selectedTileColor: AppColors.mustard.withValues(alpha: .18),
+              selectedColor: context.colors.onSurface,
+              leading: Icon(section.icon, size: 20),
+              title: Text(
+                section.label,
+                style: TextStyle(
+                  fontWeight: selected == section
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                ),
+              ),
+              onTap: () => onSelect(section),
             ),
-            onTap: () => onSelect(section),
-          ),
+          ],
         ],
       ],
     ),
@@ -1672,4 +2130,42 @@ class _Question extends StatelessWidget {
     expandedAlignment: Alignment.centerLeft,
     children: [Text(answer)],
   );
+}
+
+class _AdminKpi extends StatelessWidget {
+  const _AdminKpi(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 175,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: context.colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: context.colors.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -61,14 +61,25 @@ def test_analytics_aggregates_and_charts(tmp_path: Path) -> None:
     summary = service.compute_aggregates(df)
     assert summary["total_rentas"] == 2
     assert summary["ingresos_totales"] == 920.0
+    assert {row["zona"] for row in summary["por_zona"]} == {"Norte", "Centro", "Sur"}
 
     charts = service.generate_charts(summary)
-    assert len(charts) == 3
+    assert charts == [
+        "ingresos_por_zona.png",
+        "rentas_por_categoria.png",
+        "distribucion_estados.png",
+    ]
     for name in charts:
         assert (tmp_path / name).is_file()
+
+    owner_charts = service.generate_charts(summary, owner_id=42)
+    assert owner_charts == [
+        "ingresos_por_zona.png",
+        "rentas_por_categoria.png",
+    ]
 
     exports = service.export_reports(summary)
     assert exports == {"json": "resumen_analitica.json", "csv": "ingresos_por_zona.csv"}
     loaded_summary, loaded_rows = service.load_exported_reports()
     assert loaded_summary["total_rentas"] == 2
-    assert len(loaded_rows) == 2
+    assert len(loaded_rows) == 3

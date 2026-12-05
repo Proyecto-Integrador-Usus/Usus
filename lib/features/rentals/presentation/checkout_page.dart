@@ -8,6 +8,7 @@ import '../../auth/data/auth_repository.dart';
 import '../../cart/data/cart_controller.dart';
 import '../data/rentals_controller.dart';
 import '../domain/rental_order.dart';
+import 'interactive_map.dart';
 import 'route_map_card.dart';
 import 'shipment_tracking_page.dart';
 
@@ -81,17 +82,30 @@ class _CheckoutPageState extends State<CheckoutPage> {
     } catch (_) {}
   }
 
-  Future<void> _estimateRoute() async {
+  Future<void> _estimateRoute({double? lat, double? lng}) async {
     final addr = _address.text.trim();
-    if (addr.length < 5 || _estimatingRoute) return;
+    if (lat == null && addr.length < 5) return;
+    if (_estimatingRoute) return;
     final remote = widget.rentals.remote;
     if (remote == null) return;
     setState(() => _estimatingRoute = true);
     try {
       final base = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+      final firstProduct =
+          widget.cart.items.isNotEmpty ? widget.cart.items.first.product : null;
+      final originAddr = firstProduct == null
+          ? ''
+          : (firstProduct.pickupAddress.isNotEmpty
+                ? firstProduct.pickupAddress
+                : firstProduct.location);
       final res = await remote.client.postJson(
         Uri.parse('$base/routing/estimate'),
-        {'address': addr},
+        {
+          if (addr.isNotEmpty) 'address': addr,
+          if (originAddr.isNotEmpty) 'origin_address': originAddr,
+          'lat': ?lat,
+          'lng': ?lng,
+        },
       );
       if (!mounted || res is! Map<String, dynamic>) return;
       final label = '${res['zona_label'] ?? ''}';
@@ -136,12 +150,20 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (!validForm) return;
     final pickup = widget.cart.deliveryMethod == DeliveryMethod.pickup;
     if (!pickup && _zonaNodo == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Selecciona la zona del domicilio de entrega.'),
-        ),
-      );
-      return;
+      if (widget.rentals.remote != null) {
+        await _estimateRoute();
+      } else {
+        _zonaNodo = 'Zona Centro';
+      }
+      if (!mounted) return;
+      if (_zonaNodo == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Toca el mapa o presiona "Detectar en mapa" para ubicar tu zona.'),
+          ),
+        );
+        return;
+      }
     }
 
     FocusScope.of(context).unfocus();
@@ -189,7 +211,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
         rentalSubtotal: widget.cart.rentalSubtotal,
         shippingCost: widget.cart.shippingCost,
         depositTotal: widget.cart.depositTotal,
-        totalAmount: finalTotal,
+        totalAmount: widget.rentals.remote != null
+            ? widget.cart.total
+            : finalTotal,
         paymentMethod: _paymentMethod,
         paymentDetail: paymentDetail,
         paymentReference: paymentReference,
@@ -286,6 +310,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   onNodoChanged: (n) => setState(() => _zonaNodo = n),
                   onEstimateRoute:
                       widget.rentals.remote == null ? null : _estimateRoute,
+                  onPointSelected: widget.rentals.remote == null
+                      ? null
+                      : (lat, lng) => _estimateRoute(lat: lat, lng: lng),
                   estimatingRoute: _estimatingRoute,
                   routeEstimate: _routeEstimate,
                   validator: (v) => (v ?? '').trim().length < 8
@@ -403,6 +430,7 @@ class _DeliveryInfoCard extends StatelessWidget {
     required this.nodos,
     required this.onNodoChanged,
     this.onEstimateRoute,
+    this.onPointSelected,
     this.estimatingRoute = false,
     this.routeEstimate,
     required this.validator,
@@ -416,6 +444,7 @@ class _DeliveryInfoCard extends StatelessWidget {
   final List<String> nodos;
   final ValueChanged<String?> onNodoChanged;
   final VoidCallback? onEstimateRoute;
+  final void Function(double lat, double lng)? onPointSelected;
   final bool estimatingRoute;
   final Map<String, dynamic>? routeEstimate;
   final String? Function(String?) validator;
@@ -499,20 +528,47 @@ class _DeliveryInfoCard extends StatelessWidget {
                 ),
               ),
             ],
-            if (routeEstimate != null) RouteMapCard(routeData: routeEstimate!),
-            const SizedBox(height: 12),
-            const Text('Zona asignada en Aguascalientes (Norte, Centro, Sur)'),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final nodo in nodos)
-                  ChoiceChip(
-                    label: Text(nodo),
-                    selected: selectedNodo == nodo,
-                    onSelected: (_) => onNodoChanged(nodo),
-                  ),
-              ],
-            ),
+            if (routeEstimate != null)
+              RouteMapCard(
+                routeData: routeEstimate!,
+                onPointSelected: onPointSelected,
+              )
+            else ...[
+              const SizedBox(height: 10),
+              Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: context.colors.outlineVariant),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    InteractiveAgsMap(
+                      points: const [
+                        [21.8818, -102.2916],
+                      ],
+                      activeZone: (selectedNodo ?? 'Zona Centro')
+                          .replaceFirst('Zona ', ''),
+                      height: 195,
+                      onPointSelected: onPointSelected,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Text(
+                        selectedNodo == null
+                            ? 'Toca cualquier punto del mapa de Aguascalientes o presiona "Detectar zona y calcular ruta".'
+                            : 'Zona asignada por mapa: $selectedNodo',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: 12),
           TextFormField(
