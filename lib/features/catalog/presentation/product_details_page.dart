@@ -16,6 +16,7 @@ class ProductDetailsPage extends StatefulWidget {
     this.initialMethod = DeliveryMethod.delivery,
     this.allowPickup = true,
     this.onMethod,
+    this.loadReviews,
     required this.signedIn,
     required this.signIn,
   });
@@ -26,6 +27,8 @@ class ProductDetailsPage extends StatefulWidget {
   final DeliveryMethod initialMethod;
   final bool allowPickup;
   final ValueChanged<DeliveryMethod>? onMethod;
+  final Future<List<Map<String, dynamic>>> Function(String productId)?
+      loadReviews;
   final bool signedIn;
   final Future<bool> Function() signIn;
 
@@ -41,7 +44,17 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   RentalPeriod? get _period =>
       _start == null || _end == null ? null : RentalPeriod(_start!, _end!);
   bool _continuing = false;
+  Future<List<Map<String, dynamic>>>? _reviewsFuture;
   RentalProduct get product => widget.product;
+
+  @override
+  void initState() {
+    super.initState();
+    final loader = widget.loadReviews;
+    if (loader != null) {
+      _reviewsFuture = loader(product.id);
+    }
+  }
 
   Future<void> _chooseDate({required bool start}) async {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -360,23 +373,36 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  if (bounds.maxWidth < 760) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [overview, const SizedBox(height: 22), rental],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 3, child: overview),
-                      const SizedBox(width: 32),
-                      Expanded(flex: 2, child: rental),
-                    ],
-                  );
-                },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, bounds) {
+                      if (bounds.maxWidth < 760) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            overview,
+                            const SizedBox(height: 22),
+                            rental,
+                          ],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 3, child: overview),
+                          const SizedBox(width: 32),
+                          Expanded(flex: 2, child: rental),
+                        ],
+                      );
+                    },
+                  ),
+                  if (_reviewsFuture != null) ...[
+                    const SizedBox(height: 28),
+                    _ReviewsSection(future: _reviewsFuture!),
+                  ],
+                ],
               ),
             ),
           ),
@@ -466,6 +492,80 @@ class _DateField extends StatelessWidget {
           const Icon(Icons.expand_more_rounded),
         ],
       ),
+    );
+  }
+}
+
+class _ReviewsSection extends StatelessWidget {
+  const _ReviewsSection({required this.future});
+
+  final Future<List<Map<String, dynamic>>> future;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+        final reviews = snapshot.data ?? const <Map<String, dynamic>>[];
+        return Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: context.colors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: context.colors.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Reseñas de clientes (${reviews.length})',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              if (reviews.isEmpty)
+                Text(
+                  'Aún no hay reseñas para este artículo. Sé el primero en rentarlo y compartir tu experiencia.',
+                  style: TextStyle(color: context.colors.onSurfaceVariant),
+                )
+              else
+                for (final rev in reviews) ...[
+                  Row(
+                    children: [
+                      for (var i = 1; i <= 5; i++)
+                        Icon(
+                          i <= ((rev['calificacion'] as num?)?.toInt() ?? 5)
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: AppColors.mustard,
+                          size: 18,
+                        ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${rev['nombre'] ?? ''} ${rev['apellido_paterno'] ?? ''}'
+                            .trim(),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  if ('${rev['comentario'] ?? ''}'.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text('${rev['comentario']}'),
+                  ],
+                  if (rev != reviews.last)
+                    Divider(height: 20, color: context.colors.outlineVariant),
+                ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

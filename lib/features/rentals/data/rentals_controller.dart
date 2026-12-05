@@ -179,7 +179,7 @@ class RentalsController extends ChangeNotifier {
           title: ShipmentStage.preparing.label,
           detail: isPickup
               ? 'El arrendador prepara tu pedido en $zonaNodo.'
-              : 'Asignado al nodo $zonaNodo para revisión y carga.',
+              : 'Pedido en preparación en $zonaNodo para envío.',
           timestamp: now,
         ),
       ],

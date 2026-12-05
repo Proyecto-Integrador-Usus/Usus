@@ -23,22 +23,31 @@ class AnalyticsService:
         self._mongo_db = mongo_db
         self._charts_dir = Path(charts_dir)
 
-    def fetch_rental_dataframe(self) -> pd.DataFrame:
+    def _dir_for(self, owner_id: int | None) -> Path:
+        if owner_id is None:
+            return self._charts_dir
+        return self._charts_dir / f"owner_{owner_id}"
+
+    def fetch_rental_dataframe(self, owner_id: int | None = None) -> pd.DataFrame:
+        query = """
+            SELECT
+                r.id_renta,
+                r.zona,
+                c.nombre AS categoria,
+                r.fecha_inicio,
+                r.monto_total,
+                r.estado
+            FROM renta r
+            JOIN articulo a ON a.id_articulo = r.id_articulo AND a.zona = r.zona
+            JOIN categoria c ON c.id_categoria = a.id_categoria
+        """
+        params: tuple = ()
+        if owner_id is not None:
+            query += " WHERE a.id_propietario = %s"
+            params = (owner_id,)
+
         with self._pg_db.transaction() as cur:
-            cur.execute(
-                """
-                SELECT
-                    r.id_renta,
-                    r.zona,
-                    c.nombre AS categoria,
-                    r.fecha_inicio,
-                    r.monto_total,
-                    r.estado
-                FROM renta r
-                JOIN articulo a ON a.id_articulo = r.id_articulo AND a.zona = r.zona
-                JOIN categoria c ON c.id_categoria = a.id_categoria
-                """
-            )
+            cur.execute(query, params)
             rows = cur.fetchall()
 
         if not rows:
@@ -144,8 +153,11 @@ class AnalyticsService:
         ax.tick_params(axis="x", rotation=35)
         self._style_axis(ax)
 
-    def generate_charts(self, summary: dict) -> list[str]:
-        self._charts_dir.mkdir(parents=True, exist_ok=True)
+    def generate_charts(
+        self, summary: dict, owner_id: int | None = None
+    ) -> list[str]:
+        target_dir = self._dir_for(owner_id)
+        target_dir.mkdir(parents=True, exist_ok=True)
         specs = [
             ("ingresos_por_zona.png", (7, 4), self._chart_ingresos_zona),
             ("rentas_por_categoria.png", (8, 4), self._chart_rentas_categoria),
@@ -156,17 +168,20 @@ class AnalyticsService:
             fig, ax = plt.subplots(figsize=size)
             drawer(ax, summary)
             fig.tight_layout()
-            path = self._charts_dir / filename
+            path = target_dir / filename
             fig.savefig(path, dpi=120)
             plt.close(fig)
             generated.append(filename)
         return generated
 
-    def export_reports(self, summary: dict) -> dict[str, str]:
+    def export_reports(
+        self, summary: dict, owner_id: int | None = None
+    ) -> dict[str, str]:
         """Exporta el resumen en JSON y el detalle por zona en CSV usando with open."""
-        self._charts_dir.mkdir(parents=True, exist_ok=True)
-        json_path = self._charts_dir / "resumen_analitica.json"
-        csv_path = self._charts_dir / "ingresos_por_zona.csv"
+        target_dir = self._dir_for(owner_id)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        json_path = target_dir / "resumen_analitica.json"
+        csv_path = target_dir / "ingresos_por_zona.csv"
 
         with open(json_path, "w", encoding="utf-8") as json_file:
             json.dump(summary, json_file, ensure_ascii=False, indent=2)
@@ -178,10 +193,13 @@ class AnalyticsService:
 
         return {"json": json_path.name, "csv": csv_path.name}
 
-    def load_exported_reports(self) -> tuple[dict, list[dict[str, str]]]:
+    def load_exported_reports(
+        self, owner_id: int | None = None
+    ) -> tuple[dict, list[dict[str, str]]]:
         """Lee los archivos JSON y CSV exportados usando with open."""
-        json_path = self._charts_dir / "resumen_analitica.json"
-        csv_path = self._charts_dir / "ingresos_por_zona.csv"
+        target_dir = self._dir_for(owner_id)
+        json_path = target_dir / "resumen_analitica.json"
+        csv_path = target_dir / "ingresos_por_zona.csv"
 
         with open(json_path, "r", encoding="utf-8") as json_file:
             summary = json.load(json_file)
@@ -191,14 +209,15 @@ class AnalyticsService:
 
         return summary, rows
 
-    def sync_and_generate(self) -> dict:
-        df = self.fetch_rental_dataframe()
+    def sync_and_generate(self, owner_id: int | None = None) -> dict:
+        df = self.fetch_rental_dataframe(owner_id=owner_id)
         summary = self.compute_aggregates(df)
-        charts = self.generate_charts(summary)
-        exports = self.export_reports(summary)
+        charts = self.generate_charts(summary, owner_id=owner_id)
+        exports = self.export_reports(summary, owner_id=owner_id)
 
         doc = {
             **summary,
+            "owner_id": owner_id,
             "charts": charts,
             "exports": exports,
             "generated_at": datetime.now(UTC).isoformat(),
@@ -207,10 +226,11 @@ class AnalyticsService:
         db["analytics_snapshots"].insert_one(dict(doc))
         return doc
 
-    def get_latest_summary(self) -> dict:
+    def get_latest_summary(self, owner_id: int | None = None) -> dict:
         db = self._mongo_db.get_database()
+        query = {"owner_id": owner_id} if owner_id is not None else {}
         doc = db["analytics_snapshots"].find_one(
-            {}, {"_id": 0}, sort=[("generated_at", -1)]
+            query, {"_id": 0}, sort=[("generated_at", -1)]
         )
         if doc is None:
             return {

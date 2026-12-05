@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/web_route_hash.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/account_page.dart';
 import '../../cart/data/cart_controller.dart';
@@ -46,6 +47,7 @@ class _HomePageState extends State<HomePage> {
   String get _sort => _sortOverride ?? widget.settings.catalogSort;
   AccountProfile? _account;
   bool _loading = true;
+  bool _restoredRoute = false;
   int _catalogLoad = 0;
   String? _catalogError;
   final _cart = CartController();
@@ -96,6 +98,12 @@ class _HomePageState extends State<HomePage> {
         _products = includePublication(products);
         _loading = false;
       });
+      if (!_restoredRoute) {
+        _restoredRoute = true;
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _restoreRouteFromHash(),
+        );
+      }
     } catch (_) {
       if (!mounted || load != _catalogLoad) return;
       setState(() {
@@ -162,13 +170,38 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _openProfile() async {
+  void _restoreRouteFromHash() {
+    if (!mounted) return;
+    final hash = readRouteHash();
+    if (hash.isEmpty || hash == '/') return;
+    if (hash.startsWith('/perfil/')) {
+      final section = hash.substring('/perfil/'.length);
+      if (_account != null) _openProfile(initialSection: section);
+    } else if (hash == '/perfil') {
+      if (_account != null) _openProfile();
+    } else if (hash == '/carrito') {
+      if (_account != null) _openCart();
+    } else if (hash == '/publicar') {
+      if (_account != null) _openPublishProduct();
+    } else if (hash == '/mis-rentas') {
+      if (_account != null) _openMyRentals();
+    } else if (hash.startsWith('/articulo/')) {
+      final id = Uri.decodeComponent(hash.substring('/articulo/'.length));
+      final product = _products.where((p) => p.id == id).firstOrNull;
+      if (product != null) _openDetails(product);
+    }
+  }
+
+  Future<void> _openProfile({String? initialSection}) async {
     final account = _account;
     if (account == null) return;
+    writeRouteHash('/perfil/${initialSection ?? 'profile'}');
     final signOut = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ProfilePage(
           account: account,
+          initialSection: initialSection,
+          onSectionChanged: (s) => writeRouteHash('/perfil/$s'),
           settings: widget.settings,
           rentals: _rentals,
           onDelete: (product) async {
@@ -210,6 +243,7 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+    if (mounted) writeRouteHash('/');
     if (mounted && signOut == true) {
       final logout = widget.auth.logout();
       if (widget.rentalsFor != null) {
@@ -226,6 +260,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openCart() async {
     final account = _account;
     if (account == null) return;
+    writeRouteHash('/carrito');
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => CartPage(
@@ -235,11 +270,13 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+    if (mounted) writeRouteHash('/');
   }
 
   Future<void> _openMyRentals() async {
     final account = _account;
     if (account == null) return;
+    writeRouteHash('/mis-rentas');
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => MyRentalsPage(
@@ -248,11 +285,13 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+    if (mounted) writeRouteHash('/');
   }
 
   Future<void> _openPublishProduct() async {
     final account = _account;
     if (account == null) return;
+    writeRouteHash('/publicar');
     final created = await Navigator.of(context).push<RentalProduct>(
       MaterialPageRoute(
         builder: (_) => PublishProductPage(
@@ -261,6 +300,7 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+    if (mounted) writeRouteHash('/');
     if (!mounted || created == null) return;
     await _loadProducts(published: created);
     if (mounted) {
@@ -279,6 +319,7 @@ class _HomePageState extends State<HomePage> {
     final addButton = GlobalKey();
     var method = _cart.isEmpty ? widget.settings.preferredDelivery : _cart.deliveryMethod;
     if(product.pickupAddress.isEmpty || !_cart.pickupAllowed) method = DeliveryMethod.delivery;
+    writeRouteHash('/articulo/${Uri.encodeComponent(product.id)}');
     final route = MaterialPageRoute<RentalPeriod>(
       builder: (_) => ProductDetailsPage(
         product: product,
@@ -286,6 +327,7 @@ class _HomePageState extends State<HomePage> {
         owned: _owns(product),
         initialMethod:method, allowPickup:_cart.pickupAllowed,
         onMethod:(value)=>method=value,
+        loadReviews: widget.repository.getProductReviews,
         signedIn: _account != null,
         signIn: () async {
           await _openAccount(AccountMode.login);
@@ -294,6 +336,7 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     final period = await Navigator.of(context).push(route);
+    if (mounted) writeRouteHash('/');
     if (!mounted || period == null || _account == null) return;
     final start = CartFlightTarget.centerOf(addButton.currentContext);
     if (!_addToCart(product, period: period, method:method)) return;

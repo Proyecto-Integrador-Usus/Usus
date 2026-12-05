@@ -33,7 +33,7 @@ class RentalPayment {
 
 enum ShipmentStage {
   preparing('Preparando pedido', 'El arrendador alista tus artículos'),
-  inTransit('En camino', 'Tu pedido salió del nodo hacia tu dirección'),
+  inTransit('En camino', 'Tu pedido va en camino hacia tu dirección'),
   delivered('Entregado', 'Artículos entregados al arrendatario'),
   returning('Devolución en camino', 'El arrendatario inició el regreso'),
   completed('Renta finalizada', 'Artículos devueltos y renta concluida');

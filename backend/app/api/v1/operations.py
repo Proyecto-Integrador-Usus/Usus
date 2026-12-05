@@ -76,3 +76,19 @@ def advance_shipment(
     return repo.advance_shipment(
         shipment_id, user, data.estado, data.guia_devolucion
     )
+
+
+@router.get("/products/{product_id}/reviews")
+def product_reviews(
+    product_id: int,
+    repo: OperationsRepository = Depends(get_operations_repo),
+) -> list[dict]:
+    return repo.product_reviews(product_id)
+
+
+@router.get("/reports/owner")
+def owner_reports(
+    user: AuthenticatedUser = Depends(get_current_user),
+    repo: OperationsRepository = Depends(get_operations_repo),
+) -> list[dict]:
+    return repo.owner_reports(user.user_id)

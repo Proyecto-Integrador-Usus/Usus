@@ -3,8 +3,12 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
-Future<String> downloadExportFile(String url, String filename) async {
-  final response = await http.get(Uri.parse(url));
+Future<String> downloadExportFile(
+  String url,
+  String filename, {
+  Map<String, String>? headers,
+}) async {
+  final response = await http.get(Uri.parse(url), headers: headers);
   if (response.statusCode != 200) {
     throw Exception('Error ${response.statusCode} al descargar $filename');
   }

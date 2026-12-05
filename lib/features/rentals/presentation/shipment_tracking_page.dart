@@ -536,7 +536,7 @@ class _ShipmentHeroCard extends StatelessWidget {
               icon: const Icon(Icons.fast_forward_rounded, size: 18),
               label: Text(
                 order.serverStatus == null
-                    ? 'Avanzar estado del envío (Demo)'
+                    ? 'Avanzar estado del envío'
                     : switch (stage) {
                         ShipmentStage.preparing => 'Despachar envío',
                         ShipmentStage.inTransit => 'Confirmar recepción',
@@ -818,7 +818,7 @@ class _OrderPaymentCard extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            'Pago demo · Folio ${p.idPago} · ${formatTime(p.fechaPago)}',
+            'Pago registrado · Folio ${p.idPago} · ${formatTime(p.fechaPago)}',
             style: TextStyle(fontSize: 11, color: context.colors.onSurfaceVariant),
           ),
           const SizedBox(height: 10),
@@ -890,7 +890,7 @@ class _ReviewCard extends StatelessWidget {
           const SizedBox(height: 8),
           if (!order.isFinalized)
             Text(
-              'Podrás calificar y escribir una reseña cuando la renta esté finalizada (usa "Avanzar estado del envío" arriba para probarlo).',
+              'Podrás calificar y escribir una reseña cuando la renta haya finalizado.',
               style: TextStyle(fontSize: 12, color: context.colors.onSurfaceVariant),
             )
           else if (review != null) ...[

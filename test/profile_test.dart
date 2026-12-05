@@ -67,7 +67,18 @@ void main() {
 
         Future<void> section(String name) async {
           if (!wide) await tap(find.byTooltip('Menú del perfil'));
-          await tap(find.text(name).first);
+          final item = find.text(name).first;
+          if (!wide) {
+            await tap(item);
+          } else {
+            await tester.scrollUntilVisible(
+              item,
+              120,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.pumpAndSettle();
+            await tap(item);
+          }
         }
 
         await tap(

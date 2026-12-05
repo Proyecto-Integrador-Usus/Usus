@@ -23,6 +23,15 @@ class OfflineFirstCatalogRepository extends CatalogRepository {
       remote.getMyProducts(accountEmail);
 
   @override
+  Future<List<Map<String, dynamic>>> getProductReviews(String productId) async {
+    try {
+      return await remote.getProductReviews(productId);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
   Future<List<RentalProduct>> getProducts() async {
     try {
       final remoteProducts = await remote.getProducts();

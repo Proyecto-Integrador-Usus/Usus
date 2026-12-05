@@ -323,7 +323,7 @@ void main() {
           find.widgetWithText(TextFormField, 'CVV'),
           '123',
         );
-        await tap(find.text('Confirmar renta demo'));
+        await tap(find.text('Confirmar renta'));
 
         // Pantalla de Envío estilo Mercado Libre y botón de volver al inicio.
         expect(find.byTooltip('Volver al inicio'), findsOneWidget);
@@ -338,13 +338,13 @@ void main() {
         expect(find.text('\$360 MXN'), findsWidgets);
 
         // Avanzar etapas hasta finalizar renta.
-        await tap(find.text('Avanzar estado del envío (Demo)'));
+        await tap(find.text('Avanzar estado del envío'));
         expect(find.text('En camino'), findsWidgets);
-        await tap(find.text('Avanzar estado del envío (Demo)'));
+        await tap(find.text('Avanzar estado del envío'));
         expect(find.text('Entregado'), findsWidgets);
-        await tap(find.text('Avanzar estado del envío (Demo)'));
+        await tap(find.text('Avanzar estado del envío'));
         expect(find.text('Devolución en camino'), findsWidgets);
-        await tap(find.text('Avanzar estado del envío (Demo)'));
+        await tap(find.text('Avanzar estado del envío'));
         expect(find.text('Renta finalizada'), findsWidgets);
 
         // Enviar reseña.
