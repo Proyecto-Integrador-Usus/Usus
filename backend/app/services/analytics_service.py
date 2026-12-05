@@ -1,3 +1,5 @@
+import csv
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -160,14 +162,45 @@ class AnalyticsService:
             generated.append(filename)
         return generated
 
+    def export_reports(self, summary: dict) -> dict[str, str]:
+        """Exporta el resumen en JSON y el detalle por zona en CSV usando with open."""
+        self._charts_dir.mkdir(parents=True, exist_ok=True)
+        json_path = self._charts_dir / "resumen_analitica.json"
+        csv_path = self._charts_dir / "ingresos_por_zona.csv"
+
+        with open(json_path, "w", encoding="utf-8") as json_file:
+            json.dump(summary, json_file, ensure_ascii=False, indent=2)
+
+        with open(csv_path, "w", encoding="utf-8", newline="") as csv_file:
+            writer = csv.DictWriter(csv_file, fieldnames=["zona", "rentas", "ingresos"])
+            writer.writeheader()
+            writer.writerows(summary.get("por_zona", []))
+
+        return {"json": json_path.name, "csv": csv_path.name}
+
+    def load_exported_reports(self) -> tuple[dict, list[dict[str, str]]]:
+        """Lee los archivos JSON y CSV exportados usando with open."""
+        json_path = self._charts_dir / "resumen_analitica.json"
+        csv_path = self._charts_dir / "ingresos_por_zona.csv"
+
+        with open(json_path, "r", encoding="utf-8") as json_file:
+            summary = json.load(json_file)
+
+        with open(csv_path, "r", encoding="utf-8", newline="") as csv_file:
+            rows = list(csv.DictReader(csv_file))
+
+        return summary, rows
+
     def sync_and_generate(self) -> dict:
         df = self.fetch_rental_dataframe()
         summary = self.compute_aggregates(df)
         charts = self.generate_charts(summary)
+        exports = self.export_reports(summary)
 
         doc = {
             **summary,
             "charts": charts,
+            "exports": exports,
             "generated_at": datetime.now(UTC).isoformat(),
         }
         db = self._mongo_db.get_database()
