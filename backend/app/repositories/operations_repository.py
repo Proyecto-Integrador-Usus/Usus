@@ -254,7 +254,7 @@ class OperationsRepository:
             cur.execute(
                 """
                 SELECT res.id_resena, res.calificacion, res.comentario, res.fecha,
-                       up.nombre, up.apellido_paterno
+                       up.nombre, up.apellido AS apellido_paterno
                 FROM resena res
                 JOIN renta r ON r.id_renta = res.id_renta AND r.zona = res.zona
                 JOIN usuario_publico up ON up.id_usuario = res.id_usuario
@@ -273,7 +273,7 @@ class OperationsRepository:
                        rep.descripcion, rep.fecha, rep.estado,
                        a.id_articulo, a.nombre AS articulo_titulo,
                        up.nombre AS reportante_nombre,
-                       up.apellido_paterno AS reportante_apellido
+                       up.apellido AS reportante_apellido
                 FROM reporte rep
                 JOIN renta r ON r.id_renta = rep.id_renta AND r.zona = rep.zona
                 JOIN articulo a ON a.id_articulo = r.id_articulo AND a.zona = r.zona

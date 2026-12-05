@@ -100,7 +100,7 @@ void main() {
         await tap(find.byTooltip('Quitar de favoritos'));
         expect(find.text('Aún no tienes favoritos'), findsOneWidget);
 
-        await section('Mis publicaciones');
+        await section('Lo que puse en renta');
         expect(find.text('Escalera propia'), findsOneWidget);
         expect(find.textContaining('No disponible'), findsOneWidget);
         expect(find.text('Escalera ajena'), findsNothing);
@@ -125,12 +125,16 @@ void main() {
         expect(find.text('Aún no tienes publicaciones'), findsOneWidget);
 
         await section('Ayuda');
-        await tap(
-          find.widgetWithText(
-            ListTile,
-            'Consulta cómo rentar, guardar artículos y elegir la entrega.',
-          ),
+        expect(find.text('Asistente virtual Usus'), findsOneWidget);
+        final faqTile = find.widgetWithText(
+          ListTile,
+          'Revisa preguntas frecuentes sobre fechas y entregas.',
         );
+        if (!wide) {
+          await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+          await tester.pumpAndSettle();
+        }
+        await tap(faqTile);
         await tap(find.text('¿Cómo elijo las fechas de renta?'));
         expect(
           find.textContaining('El periodo incluye ambos días'),

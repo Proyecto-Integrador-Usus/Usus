@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, Field
 
-from app.api.deps import get_operations_repo
+from app.api.deps import get_mongo_db, get_operations_repo
 from app.core.security import AuthenticatedUser, get_current_user, require_roles
+from app.db.mongo import MongoDatabase
 from app.repositories.operations_repository import OperationsRepository
 from app.schemas.models import (
     PaymentCreate,
@@ -10,6 +12,8 @@ from app.schemas.models import (
     ShipmentCreate,
     ShipmentTransition,
 )
+from app.services.chatbot_service import answer_question
+from app.services.coupons_service import CouponsService
 
 router = APIRouter(prefix="/api/v1", tags=["Operaciones"])
 
@@ -92,3 +96,41 @@ def owner_reports(
     repo: OperationsRepository = Depends(get_operations_repo),
 ) -> list[dict]:
     return repo.owner_reports(user.user_id)
+
+
+class HeartbeatRequest(BaseModel):
+    seconds: int = Field(default=30, ge=1, le=300)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(default="", max_length=500)
+
+
+@router.get("/coupons/me")
+def my_coupon_status(
+    user: AuthenticatedUser = Depends(get_current_user),
+    mongo_db: MongoDatabase = Depends(get_mongo_db),
+) -> dict:
+    return CouponsService(mongo_db).get_status(user.user_id)
+
+
+@router.post("/coupons/heartbeat")
+def coupon_heartbeat(
+    payload: HeartbeatRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+    mongo_db: MongoDatabase = Depends(get_mongo_db),
+) -> dict:
+    return CouponsService(mongo_db).record_browsing(user.user_id, payload.seconds)
+
+
+@router.post("/coupons/redeem")
+def redeem_coupon(
+    user: AuthenticatedUser = Depends(get_current_user),
+    mongo_db: MongoDatabase = Depends(get_mongo_db),
+) -> dict:
+    return CouponsService(mongo_db).redeem(user.user_id)
+
+
+@router.post("/support/chat")
+def support_chat(payload: ChatRequest) -> dict:
+    return answer_question(payload.message)

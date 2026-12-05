@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/settings/app_settings.dart';
@@ -49,6 +51,7 @@ class _HomePageState extends State<HomePage> {
   bool _loading = true;
   bool _restoredRoute = false;
   int _catalogLoad = 0;
+  Timer? _browsingTimer;
   String? _catalogError;
   final _cart = CartController();
   final _catalogCart = GlobalKey<CartFlightTargetState>();
@@ -73,7 +76,25 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _account = widget.initialAccount;
     if (_account != null) _rentals.refresh();
+    if (widget.rentalsFor != null) {
+      _browsingTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => _sendBrowsingHeartbeat(),
+      );
+    }
     _loadProducts();
+  }
+
+  Future<void> _sendBrowsingHeartbeat() async {
+    final remote = _account == null ? null : _rentals.remote;
+    if (remote == null) return;
+    try {
+      final base = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+      await remote.client.postJson(
+        Uri.parse('$base/coupons/heartbeat'),
+        const {'seconds': 30},
+      );
+    } catch (_) {}
   }
 
   Future<void> _loadProducts({RentalProduct? published}) async {
@@ -117,6 +138,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _browsingTimer?.cancel();
     _searchController.dispose();
     _cart.dispose();
     for (final rentals in _accountRentals.values) {
