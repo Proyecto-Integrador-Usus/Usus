@@ -9,5 +9,5 @@ String readRouteHash() {
 
 void writeRouteHash(String path) {
   final normalized = path.startsWith('/') ? path : '/$path';
-  web.window.location.hash = normalized;
+  web.window.history.replaceState(null, '', '#$normalized');
 }

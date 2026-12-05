@@ -420,12 +420,20 @@ class _HomePageState extends State<HomePage> {
                     onCartTap: _openCart,
                     onRentalsTap: _openMyRentals,
                     onAddProduct: _openPublishProduct,
+                    onRefresh: () {
+                      _loadProducts();
+                      if (_account != null) _rentals.refresh();
+                    },
                   ),
                 ),
                 if (!wide)
                   _MobileSearch(
                     controller: _searchController,
                     onChanged: (_) => setState(() {}),
+                    onRefresh: () {
+                      _loadProducts();
+                      if (_account != null) _rentals.refresh();
+                    },
                   ),
                 Expanded(
                   child: SingleChildScrollView(
@@ -556,6 +564,7 @@ class _TopBar extends StatelessWidget {
     required this.onCartTap,
     required this.onRentalsTap,
     required this.onAddProduct,
+    this.onRefresh,
   });
 
   final bool wide;
@@ -572,6 +581,7 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onCartTap;
   final VoidCallback onRentalsTap;
   final VoidCallback onAddProduct;
+  final VoidCallback? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -607,6 +617,12 @@ class _TopBar extends StatelessWidget {
             const SizedBox(width: 22),
           ] else
             const Spacer(),
+          if (wide && onRefresh != null)
+            IconButton(
+              tooltip: 'Actualizar',
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
           if (account != null) ...[
             if (wide)
               TextButton.icon(
@@ -779,13 +795,32 @@ class _SearchField extends StatelessWidget {
 }
 
 class _MobileSearch extends StatelessWidget {
-  const _MobileSearch({required this.controller, required this.onChanged});
+  const _MobileSearch({
+    required this.controller,
+    required this.onChanged,
+    this.onRefresh,
+  });
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final VoidCallback? onRefresh;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-    child: _SearchField(controller: controller, onChanged: onChanged),
+    child: Row(
+      children: [
+        Expanded(
+          child: _SearchField(controller: controller, onChanged: onChanged),
+        ),
+        if (onRefresh != null) ...[
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: 'Actualizar',
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ],
+    ),
   );
 }
 

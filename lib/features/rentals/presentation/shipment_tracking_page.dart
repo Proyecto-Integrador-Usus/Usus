@@ -307,6 +307,12 @@ class _ShipmentTrackingPageState extends State<ShipmentTrackingPage> {
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
             ),
             actions: [
+              if (widget.rentals.remote != null)
+                IconButton(
+                  tooltip: 'Actualizar estado',
+                  onPressed: widget.rentals.loading ? null : widget.rentals.refresh,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
               IconButton(
                 tooltip: 'Volver al inicio',
                 onPressed: () =>
