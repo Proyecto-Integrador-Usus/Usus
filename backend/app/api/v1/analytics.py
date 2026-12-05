@@ -47,3 +47,24 @@ def get_chart(
     if not chart_path.is_file():
         raise NotFoundError(f"Gráfica no encontrada: {safe_name}")
     return FileResponse(chart_path, media_type="image/png")
+
+
+ALLOWED_EXPORTS = {
+    "resumen_analitica.json": "application/json",
+    "ingresos_por_zona.csv": "text/csv; charset=utf-8",
+}
+
+
+@router.get("/exports/{file_name}")
+def download_export(
+    file_name: str,
+    settings: Settings = Depends(get_settings),
+) -> FileResponse:
+    safe_name = Path(file_name).name
+    media_type = ALLOWED_EXPORTS.get(safe_name)
+    if media_type is None:
+        raise NotFoundError(f"Archivo no permitido: {safe_name}")
+    export_path = Path(settings.charts_dir) / safe_name
+    if not export_path.is_file():
+        raise NotFoundError(f"Archivo no generado aún: {safe_name}")
+    return FileResponse(export_path, media_type=media_type, filename=safe_name)

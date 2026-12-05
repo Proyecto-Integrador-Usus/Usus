@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/format/money.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/file_download.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../cart/data/cart_controller.dart';
 import '../../catalog/domain/rental_product.dart';
@@ -108,6 +109,31 @@ class _ProfilePageState extends State<ProfilePage> {
       setState(() => _analyticsError = e.toString());
     } finally {
       if (mounted) setState(() => _analyticsLoading = false);
+    }
+  }
+
+  Future<void> _downloadExport(String fileName) async {
+    final remote = widget.rentals.remote;
+    if (remote == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final uri = _apiUri(
+        remote.client.baseUrl,
+        'analytics/exports/$fileName?t=$_analyticsStamp',
+      );
+      final msg = await downloadExportFile(uri.toString(), fileName);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(msg), duration: const Duration(seconds: 3)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('No se pudo descargar $fileName: $e'),
+          duration: const Duration(seconds: 3),
+        ),
+      );
     }
   }
 
@@ -621,16 +647,36 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         ],
                       ),
-                      FilledButton.icon(
-                        onPressed: _analyticsLoading
-                            ? null
-                            : () => _loadAnalytics(sync: true),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.mustard,
-                          foregroundColor: AppColors.espresso,
-                        ),
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
-                        label: const Text('Sincronizar y generar gráficas'),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _analyticsLoading
+                                ? null
+                                : () => _loadAnalytics(sync: true),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.mustard,
+                              foregroundColor: AppColors.espresso,
+                            ),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Sincronizar y generar gráficas'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: (_analyticsLoading || charts.isEmpty)
+                                ? null
+                                : () => _downloadExport('resumen_analitica.json'),
+                            icon: const Icon(Icons.data_object_rounded, size: 18),
+                            label: const Text('Descargar JSON'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: (_analyticsLoading || charts.isEmpty)
+                                ? null
+                                : () => _downloadExport('ingresos_por_zona.csv'),
+                            icon: const Icon(Icons.table_chart_outlined, size: 18),
+                            label: const Text('Descargar CSV'),
+                          ),
+                        ],
                       ),
                     ],
                   ),

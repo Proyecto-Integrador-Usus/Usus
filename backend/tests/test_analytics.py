@@ -66,3 +66,9 @@ def test_analytics_aggregates_and_charts(tmp_path: Path) -> None:
     assert len(charts) == 3
     for name in charts:
         assert (tmp_path / name).is_file()
+
+    exports = service.export_reports(summary)
+    assert exports == {"json": "resumen_analitica.json", "csv": "ingresos_por_zona.csv"}
+    loaded_summary, loaded_rows = service.load_exported_reports()
+    assert loaded_summary["total_rentas"] == 2
+    assert len(loaded_rows) == 2
