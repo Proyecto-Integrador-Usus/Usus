@@ -14,4 +14,7 @@ abstract class CatalogRepository {
   Future<RentalProduct> editProduct(String accountEmail, RentalProduct product);
 
   Future<RentalProduct> addProduct(RentalProduct product);
+
+  Future<List<Map<String, dynamic>>> getProductReviews(String productId) async =>
+      const [];
 }

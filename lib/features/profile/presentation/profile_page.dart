@@ -17,6 +17,7 @@ enum _Section {
   listings('Mis publicaciones', Icons.storefront_outlined),
   ownerRentals('Mis artículos rentados', Icons.assignment_return_outlined),
   analytics('Analítica y gráficas', Icons.bar_chart_rounded),
+  ownerReports('Reportes recibidos', Icons.report_problem_outlined),
   history('Artículos que renté', Icons.history_rounded),
   coupons('Cupones', Icons.confirmation_number_outlined),
   billing('Facturación', Icons.receipt_long_outlined),
@@ -46,6 +47,8 @@ class ProfilePage extends StatefulWidget {
     required this.onRemoveFavorite,
     required this.onOpenProduct,
     required this.onSortChanged,
+    this.initialSection,
+    this.onSectionChanged,
   });
 
   final AccountProfile account;
@@ -60,6 +63,8 @@ class ProfilePage extends StatefulWidget {
   final ValueChanged<RentalProduct> onRemoveFavorite;
   final ValueChanged<RentalProduct> onOpenProduct;
   final ValueChanged<String> onSortChanged;
+  final String? initialSection;
+  final ValueChanged<String>? onSectionChanged;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -74,12 +79,35 @@ class _ProfilePageState extends State<ProfilePage> {
   String? _analyticsError;
   int _analyticsStamp = 0;
 
-  void _select(_Section section) => setState(() {
-    _section = section;
-    if (section == _Section.listings) _listings = widget.loadMyProducts();
-    if (section == _Section.ownerRentals) widget.rentals.loadOwnerRentals();
-    if (section == _Section.analytics) _loadAnalytics();
-  });
+  List<Map<String, dynamic>> _ownerReports = const [];
+  bool _reportsLoading = false;
+  String? _reportsError;
+
+  @override
+  void initState() {
+    super.initState();
+    final target = _Section.values
+        .where((s) => s.name == widget.initialSection)
+        .firstOrNull;
+    if (target != null && target != _Section.profile) {
+      _section = target;
+      if (target == _Section.listings) _listings = widget.loadMyProducts();
+      if (target == _Section.ownerRentals) widget.rentals.loadOwnerRentals();
+      if (target == _Section.analytics) _loadAnalytics();
+      if (target == _Section.ownerReports) _loadOwnerReports();
+    }
+  }
+
+  void _select(_Section section) {
+    setState(() {
+      _section = section;
+      if (section == _Section.listings) _listings = widget.loadMyProducts();
+      if (section == _Section.ownerRentals) widget.rentals.loadOwnerRentals();
+      if (section == _Section.analytics) _loadAnalytics();
+      if (section == _Section.ownerReports) _loadOwnerReports();
+    });
+    widget.onSectionChanged?.call(section.name);
+  }
 
   Uri _apiUri(String baseUrl, String path) =>
       Uri.parse('${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/$path');
@@ -112,6 +140,29 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Future<void> _loadOwnerReports() async {
+    final remote = widget.rentals.remote;
+    if (remote == null || _reportsLoading) return;
+    setState(() {
+      _reportsLoading = true;
+      _reportsError = null;
+    });
+    try {
+      final uri = _apiUri(remote.client.baseUrl, 'reports/owner');
+      final data = await remote.client.getJson(uri);
+      if (!mounted) return;
+      final list = data is List
+          ? data.whereType<Map<String, dynamic>>().toList()
+          : <Map<String, dynamic>>[];
+      setState(() => _ownerReports = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _reportsError = e.toString());
+    } finally {
+      if (mounted) setState(() => _reportsLoading = false);
+    }
+  }
+
   Future<void> _downloadExport(String fileName) async {
     final remote = widget.rentals.remote;
     if (remote == null) return;
@@ -121,7 +172,14 @@ class _ProfilePageState extends State<ProfilePage> {
         remote.client.baseUrl,
         'analytics/exports/$fileName?t=$_analyticsStamp',
       );
-      final msg = await downloadExportFile(uri.toString(), fileName);
+      final token = remote.client.accessToken;
+      final msg = await downloadExportFile(
+        uri.toString(),
+        fileName,
+        headers: (token != null && token.isNotEmpty)
+            ? {'Authorization': 'Bearer $token'}
+            : null,
+      );
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text(msg), duration: const Duration(seconds: 3)),
@@ -510,74 +568,144 @@ class _ProfilePageState extends State<ProfilePage> {
                 ? 'Pendiente'
                 : '${fmtDate(d)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-            return _Panel(
-              title: 'Rentas de mis artículos (${ownerItems.length})',
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final item in ownerItems)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${item.articuloNombre} (x${item.cantidad})',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15,
+                Text(
+                  'Rentas de mis artículos (${ownerItems.length})',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                for (final item in ownerItems) ...[
+                  Builder(
+                    builder: (context) {
+                      final product = widget.products
+                          .where(
+                            (p) =>
+                                p.id == item.idArticulo.toString() ||
+                                p.name == item.articuloNombre,
+                          )
+                          .firstOrNull;
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        color: context.colors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: context.colors.outlineVariant),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: SizedBox(
+                                  width: 78,
+                                  height: 78,
+                                  child: product != null
+                                      ? ProductPhoto(
+                                          product.imageUrl,
+                                          placeholder: Container(
+                                            color: context
+                                                .colors
+                                                .surfaceContainerLow,
+                                            child: Icon(
+                                              product.imageIcon,
+                                              size: 32,
+                                            ),
+                                          ),
+                                        )
+                                      : Container(
+                                          color: context.colors.surfaceContainerLow,
+                                          child: const Icon(
+                                            Icons.inventory_2_outlined,
+                                            size: 32,
+                                          ),
+                                        ),
                                 ),
                               ),
-                            ),
-                            Chip(label: Text(item.folio)),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Cliente: ${item.clienteNombre} · ${pesos(item.montoTotal)}\n'
-                          'Periodo: ${fmtDate(item.fechaInicio)} al ${fmtDate(item.fechaFin)} '
-                          '(Devolución prevista: ${fmtDate(item.fechaFin)})\n'
-                          'Modalidad: ${item.tipoEnvio == 'domicilio' ? 'Envío a domicilio' : 'Recolección en persona'} · Estado: ${item.envioEstado}\n'
-                          'Despacho: ${fmtTime(item.fechaEnvio)} · Entrega: ${fmtTime(item.fechaEntrega)}\n'
-                          'Inicio devolución: ${fmtTime(item.fechaInicioDevolucion)}'
-                          '${item.guiaDevolucion.isNotEmpty ? ' (Guía: ${item.guiaDevolucion})' : ''}'
-                          ' · Recibido de vuelta: ${fmtTime(item.fechaDevolucionRecibida)}',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: context.colors.onSurfaceVariant,
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${item.articuloNombre} (x${item.cantidad})',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 15,
+                                            ),
+                                          ),
+                                        ),
+                                        Chip(label: Text(item.folio)),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Cliente: ${item.clienteNombre} · ${pesos(item.montoTotal)}\n'
+                                      'Periodo: ${fmtDate(item.fechaInicio)} al ${fmtDate(item.fechaFin)} '
+                                      '(Devolución prevista: ${fmtDate(item.fechaFin)})\n'
+                                      'Modalidad: ${item.tipoEnvio == 'domicilio' ? 'Envío a domicilio' : 'Recolección en persona'} · Estado: ${item.envioEstado}\n'
+                                      'Despacho: ${fmtTime(item.fechaEnvio)} · Entrega: ${fmtTime(item.fechaEntrega)}\n'
+                                      'Inicio devolución: ${fmtTime(item.fechaInicioDevolucion)}'
+                                      '${item.guiaDevolucion.isNotEmpty ? ' (Guía: ${item.guiaDevolucion})' : ''}'
+                                      ' · Recibido de vuelta: ${fmtTime(item.fechaDevolucionRecibida)}',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: context.colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    if (item.idEnvio != null &&
+                                        item.envioEstado == 'preparando')
+                                      FilledButton.icon(
+                                        onPressed: () => widget.rentals
+                                            .transitionOwnerShipment(
+                                          item,
+                                          item.tipoEnvio == 'domicilio'
+                                              ? 'en_camino'
+                                              : 'listo_para_recoger',
+                                        ),
+                                        icon: const Icon(
+                                          Icons.local_shipping_outlined,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          item.tipoEnvio == 'domicilio'
+                                              ? 'Despachar'
+                                              : 'Listo para recoger',
+                                        ),
+                                      )
+                                    else if (item.idEnvio != null &&
+                                        item.envioEstado == 'devolucion_en_camino')
+                                      FilledButton.icon(
+                                        onPressed: () => widget.rentals
+                                            .transitionOwnerShipment(
+                                          item,
+                                          'devolucion_recibida',
+                                        ),
+                                        icon: const Icon(
+                                          Icons.assignment_turned_in_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          'Confirmar devolución recibida',
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        if (item.idEnvio != null &&
-                            item.envioEstado == 'preparando')
-                          FilledButton.icon(
-                            onPressed: () => widget.rentals.transitionOwnerShipment(
-                              item,
-                              item.tipoEnvio == 'domicilio'
-                                  ? 'en_camino'
-                                  : 'listo_para_recoger',
-                            ),
-                            icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                            label: Text(
-                              item.tipoEnvio == 'domicilio'
-                                  ? 'Despachar'
-                                  : 'Listo para recoger',
-                            ),
-                          )
-                        else if (item.idEnvio != null &&
-                            item.envioEstado == 'devolucion_en_camino')
-                          FilledButton.icon(
-                            onPressed: () => widget.rentals.transitionOwnerShipment(
-                              item,
-                              'devolucion_recibida',
-                            ),
-                            icon: const Icon(Icons.assignment_turned_in_outlined, size: 18),
-                            label: const Text('Confirmar devolución recibida'),
-                          ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
+                ],
               ],
             );
           },
@@ -587,8 +715,8 @@ class _ProfilePageState extends State<ProfilePage> {
         if (remote == null) {
           return const _Empty(
             Icons.bar_chart_rounded,
-            'Analítica disponible con API conectada',
-            'Conecta la app al servidor FastAPI para sincronizar PostgreSQL, MongoDB y ver las 3 gráficas de Matplotlib.',
+            'Analítica disponible con conexión activa',
+            'Inicia sesión con conexión al servidor para consultar tus estadísticas y gráficas de ingresos.',
           );
         }
         final summary = _analyticsSummary;
@@ -597,19 +725,23 @@ class _ProfilePageState extends State<ProfilePage> {
         final charts = (summary?['charts'] as List?)?.whereType<String>().toList() ??
             const <String>[];
         final baseUrl = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+        final token = remote.client.accessToken;
+        final authHeaders = (token != null && token.isNotEmpty)
+            ? {'Authorization': 'Bearer $token'}
+            : null;
         const descriptions = <String, String>{
           'ingresos_por_zona.png':
-              'Compara los ingresos generados por cada nodo/zona operativa en Aguascalientes.',
+              'Compara los ingresos generados por tus artículos en cada zona de Aguascalientes.',
           'rentas_por_categoria.png':
-              'Muestra qué categorías tienen mayor demanda de alquiler.',
+              'Muestra qué categorías de tus publicaciones tienen mayor demanda.',
           'tendencia_mensual.png':
-              'Evolución mensual de ingresos para detectar temporadas altas.',
+              'Evolución mensual de tus ingresos para detectar temporadas altas.',
         };
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Panel(
-              title: 'Resumen analítico (MongoDB + pandas)',
+              title: 'Resumen de tus ingresos y rentas',
               children: [
                 if (_analyticsLoading) const LinearProgressIndicator(),
                 if (_analyticsError != null)
@@ -688,7 +820,7 @@ class _ProfilePageState extends State<ProfilePage> {
               const _Empty(
                 Icons.insights_outlined,
                 'Aún no hay gráficas generadas',
-                'Presiona "Sincronizar y generar gráficas" para procesar los datos con pandas y Matplotlib.',
+                'Presiona "Sincronizar y generar gráficas" para actualizar tus estadísticas y reportes.',
               )
             else
               for (final chartName in charts) ...[
@@ -706,6 +838,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         borderRadius: BorderRadius.circular(8),
                         child: Image.network(
                           '$baseUrl/analytics/charts/$chartName?t=$_analyticsStamp',
+                          headers: authHeaders,
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) => const Padding(
                             padding: EdgeInsets.all(24),
@@ -720,6 +853,87 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
           ],
         );
+      case _Section.ownerReports:
+        if (widget.rentals.remote == null) {
+          return const _Empty(
+            Icons.report_problem_outlined,
+            'Reportes privados del arrendador',
+            'Inicia sesión con conexión activa para consultar los reportes recibidos sobre tus artículos.',
+          );
+        }
+        if (_reportsLoading) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+        if (_reportsError != null) {
+          return _Empty(
+            Icons.cloud_off_rounded,
+            'No pudimos cargar tus reportes',
+            _reportsError!,
+          );
+        }
+        if (_ownerReports.isEmpty) {
+          return const _Empty(
+            Icons.verified_user_outlined,
+            'Sin reportes en tus artículos',
+            'Cuando un arrendatario levante un reporte sobre alguno de tus artículos, aparecerá aquí de forma privada.',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final rep in _ownerReports)
+              Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                color: context.colors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: context.colors.outlineVariant),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${rep['articulo_titulo'] ?? 'Artículo'} · Folio #${rep['id_renta']}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                          Chip(label: Text('${rep['estado'] ?? 'abierto'}')),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Motivo: ${rep['tipo'] ?? 'Incidencia'} · Zona ${rep['zona'] ?? ''}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 6),
+                      Text('${rep['descripcion'] ?? ''}'),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Reportado por: ${rep['reportante_nombre'] ?? ''} ${rep['reportante_apellido'] ?? ''}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
       case _Section.history:
         if (orders.isEmpty) {
           return const _Empty(
@@ -728,25 +942,81 @@ class _ProfilePageState extends State<ProfilePage> {
             'Aquí podrás consultar cada renta y seguir su entrega.',
           );
         }
-        return _Panel(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final order in orders)
-              ListTile(
-                leading: const Icon(Icons.local_shipping_outlined),
-                title: Text(
-                  order.items.map((item) => item.product.name).join(', '),
+              Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                color: context.colors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: context.colors.outlineVariant),
                 ),
-                subtitle: Text(
-                  '${order.idRenta} · ${order.estadoRenta}\n${pesos(order.totalAmount)}',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ShipmentTrackingPage(
-                      rentals: widget.rentals,
-                      orderId: order.idRenta,
-                      account: account,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ShipmentTrackingPage(
+                        rentals: widget.rentals,
+                        orderId: order.idRenta,
+                        account: account,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 72,
+                            height: 72,
+                            child: order.items.isNotEmpty
+                                ? ProductPhoto(
+                                    order.items.first.product.imageUrl,
+                                    placeholder: Container(
+                                      color: context.colors.surfaceContainerLow,
+                                      child: Icon(
+                                        order.items.first.product.imageIcon,
+                                        size: 30,
+                                      ),
+                                    ),
+                                  )
+                                : Container(
+                                    color: context.colors.surfaceContainerLow,
+                                    child: const Icon(Icons.local_shipping_outlined),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                order.items.map((item) => item.product.name).join(', '),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Folio #${order.idRenta} · ${order.estadoRenta}\n'
+                                'Entrega: ${order.shipment.deliveryMethod.label} · ${pesos(order.totalAmount)}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: context.colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded),
+                      ],
                     ),
                   ),
                 ),

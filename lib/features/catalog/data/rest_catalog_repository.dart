@@ -87,4 +87,17 @@ class RestCatalogRepository extends CatalogRepository {
     }
     return product;
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> getProductReviews(String productId) async {
+    final normalizedBaseUrl = baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final response = await getJson(
+      Uri.parse('$normalizedBaseUrl/products/${Uri.encodeComponent(productId)}/reviews'),
+    );
+    final decoded = response is String ? jsonDecode(response) : response;
+    if (decoded is List) {
+      return decoded.whereType<Map<String, dynamic>>().toList(growable: false);
+    }
+    return const [];
+  }
 }

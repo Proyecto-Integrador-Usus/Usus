@@ -551,7 +551,7 @@ class _CheckoutSummaryCard extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.lock_outline_rounded, size: 18),
                   label: Text(
-                    submitting ? 'Procesando…' : 'Confirmar renta demo',
+                    submitting ? 'Procesando…' : 'Confirmar renta',
                   ),
                 ),
               ],
@@ -660,7 +660,7 @@ class _PaymentSectionCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Modo demo',
+                    'Pago simulado',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
