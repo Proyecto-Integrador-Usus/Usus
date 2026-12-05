@@ -24,11 +24,32 @@ Lecturas del 4 de diciembre de 2026. Juan y Omar operaron en redes locales disti
 | Docker Desktop y Python en Windows | Reglas `Allow` por programa para `com.docker.backend.exe` y `python.exe`, perfiles `Private` y `Public`, puerto y origen `Any`. | Reglas de entrada habilitadas y filtros de aplicación, puerto y dirección en `ActiveStore`. |
 | Tailscale en Windows | `Tailscale USUS Cluster` permite entrada por la interfaz `Tailscale` en todos los perfiles. `Tailscale-Process` permite UDP para `tailscaled.exe`. Las dos reglas `Tailscale-In`, en `Domain` y `Private`, están acotadas a las direcciones locales Tailscale IPv4 e IPv6 de Juan. | Filtros de interfaz, dirección, protocolo y aplicación en `ActiveStore`. |
 | Regla explícita TCP `8443` | La entrada `ms-resource:AppTitle` está asociada a `Spotify.exe`. La publicación de Usus se comprobó mediante Tailscale Serve y la solicitud HTTPS desde Mint. | Filtro de aplicación de la regla y [prueba de HTTPS](reporte-iv-d.md#evaluación-del-acceso-directo-a-fastapi). |
-| Política de la tailnet | `src=["*"]`, `dst=["*"]`, `ip=["*"]`. Permite todos los puertos y protocolos entre los miembros de la tailnet. No aplica una restricción por rol de equipo o puerto para Usus. | Vista **General access rules** de la consola de Tailscale. |
+| Política inicial de la tailnet | `src=["*"]`, `dst=["*"]`, `ip=["*"]`. La regla permitía todos los puertos y protocolos entre los miembros. Se reemplazó por los dos grants de la comprobación posterior. | Vista **General access rules** de la consola de Tailscale. |
 | Router de Omar | Router Huawei HG8145V5 en `192.168.100.1`. La tabla **IPv4 Port Mapping** estaba vacía. | Consulta directa del panel y puerta de enlace identificada con `ip route show default`. |
 | Router de Juan | En una red separada, Juan confirmó que la tabla de redirecciones de puertos estaba vacía. | Verificación comunicada por el equipo. |
 
-La inspección de los routers cubre las tablas de redirecciones IPv4. Dentro de la tailnet, la política vigente es amplia y los controles observados sobre puertos y aplicaciones se aplican en los hosts. La prueba desde Mint confirmó HTTPS en `443` y `8443` y el filtrado de `8000` después de limitar Uvicorn a loopback.
+La inspección de los routers cubre las tablas de redirecciones IPv4. La prueba desde Mint confirmó HTTPS en `443` y `8443` y el filtrado de `8000` después de limitar Uvicorn a loopback.
+
+### Verificación de mínimo privilegio
+
+Para la entrega, los integrantes confirmaron que solo deben acceder los equipos de Juan y Omar. A las `18:11` la vista publicada **General access rules** de Tailscale mostró solo estos dos grants, cada uno limitado a las direcciones IPv4 e IPv6 de los dos equipos:
+
+| Origen → destino | TCP | Uso |
+| --- | --- | --- |
+| Mint → Windows | `443`, `8443`, `2379–2382`, `5432–5433`, `8008–8009` | Web, API y comunicación con los dos nodos que residen en Windows. |
+| Windows → Mint | `22`, `2379–2380`, `5432`, `8008` | Administración SSH y comunicación con el nodo que reside en Mint. |
+
+Comprobación posterior del 4 de diciembre de 2026 a las `18:12` (`UTC−06:00`) desde Mint:
+
+| Comprobación | Resultado |
+| --- | --- |
+| `etcdctl endpoint health` desde `usus-etcd3` | Los endpoints `100.79.198.101:2379`, `100.79.198.101:2381` y `100.67.223.36:2379` confirmaron la propuesta. |
+| Patroni `GET /cluster` desde Mint | `n3-sur` líder `running`. `n1-norte` réplica síncrona y `n2-centro` réplica, ambas en `streaming` con `lag=0`. |
+| Web HTTPS `443` y catálogo HTTPS `8443` | HTTP `200` y certificado validado (`ssl_verify_result=0`) para ambos. |
+| HTTP directo a Windows TCP `8000` | Agotó el tiempo de conexión (`HTTP 000` en curl). |
+| SSH de Windows a Mint TCP `22` | A las `18:14:46`, `whoami` devolvió `brutaldeath`. `sshd` registró `Accepted publickey` desde `100.79.198.101` con llave Ed25519. |
+
+El intento inicial de SSH de Juan con `BatchMode=yes` alcanzó el servidor en Mint y recibió `Permission denied (publickey)` a las `18:11:14`. Juan abrió después una nueva conexión interactiva con la misma llave y se autenticó. El registro original de rechazo por contraseña se conserva en la [prueba de SSH](ssh-linux-mint.md#resultado-del-3-de-diciembre-de-2026).
 
 ## Publicación HTTPS en Windows
 
