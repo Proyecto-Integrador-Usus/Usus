@@ -8,6 +8,7 @@ import '../../auth/data/auth_repository.dart';
 import '../../cart/data/cart_controller.dart';
 import '../data/rentals_controller.dart';
 import '../domain/rental_order.dart';
+import 'route_map_card.dart';
 import 'shipment_tracking_page.dart';
 
 class CheckoutPage extends StatefulWidget {
@@ -52,6 +53,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
   String? _termsError;
   double _availableDiscount = 0.0;
   bool _applyCoupon = false;
+  Map<String, dynamic>? _routeEstimate;
+  bool _estimatingRoute = false;
 
   static const _nodos = ['Zona Centro', 'Zona Norte', 'Zona Sur'];
 
@@ -76,6 +79,32 @@ class _CheckoutPageState extends State<CheckoutPage> {
         });
       }
     } catch (_) {}
+  }
+
+  Future<void> _estimateRoute() async {
+    final addr = _address.text.trim();
+    if (addr.length < 5 || _estimatingRoute) return;
+    final remote = widget.rentals.remote;
+    if (remote == null) return;
+    setState(() => _estimatingRoute = true);
+    try {
+      final base = remote.client.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+      final res = await remote.client.postJson(
+        Uri.parse('$base/routing/estimate'),
+        {'address': addr},
+      );
+      if (!mounted || res is! Map<String, dynamic>) return;
+      final label = '${res['zona_label'] ?? ''}';
+      setState(() {
+        _routeEstimate = res;
+        if (_nodos.contains(label)) {
+          _zonaNodo = label;
+        }
+      });
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _estimatingRoute = false);
+    }
   }
 
   @override
@@ -255,6 +284,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   selectedNodo: _zonaNodo,
                   nodos: _nodos,
                   onNodoChanged: (n) => setState(() => _zonaNodo = n),
+                  onEstimateRoute:
+                      widget.rentals.remote == null ? null : _estimateRoute,
+                  estimatingRoute: _estimatingRoute,
+                  routeEstimate: _routeEstimate,
                   validator: (v) => (v ?? '').trim().length < 8
                       ? 'Escribe calle, número y colonia del domicilio de entrega.'
                       : null,
@@ -369,6 +402,9 @@ class _DeliveryInfoCard extends StatelessWidget {
     required this.pickupInfo,
     required this.nodos,
     required this.onNodoChanged,
+    this.onEstimateRoute,
+    this.estimatingRoute = false,
+    this.routeEstimate,
     required this.validator,
   });
 
@@ -379,6 +415,9 @@ class _DeliveryInfoCard extends StatelessWidget {
   final String pickupInfo;
   final List<String> nodos;
   final ValueChanged<String?> onNodoChanged;
+  final VoidCallback? onEstimateRoute;
+  final bool estimatingRoute;
+  final Map<String, dynamic>? routeEstimate;
   final String? Function(String?) validator;
 
   @override
@@ -442,8 +481,27 @@ class _DeliveryInfoCard extends StatelessWidget {
                 hintText: 'Calle, número, colonia y código postal',
               ),
             ),
+            if (onEstimateRoute != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: estimatingRoute ? null : onEstimateRoute,
+                icon: estimatingRoute
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.map_outlined, size: 18),
+                label: Text(
+                  estimatingRoute
+                      ? 'Calculando zona y ruta...'
+                      : 'Detectar zona y calcular ruta (Maps)',
+                ),
+              ),
+            ],
+            if (routeEstimate != null) RouteMapCard(routeData: routeEstimate!),
             const SizedBox(height: 12),
-            const Text('Confirma la zona del domicilio en Aguascalientes'),
+            const Text('Zona asignada en Aguascalientes (Norte, Centro, Sur)'),
             Wrap(
               spacing: 8,
               children: [
