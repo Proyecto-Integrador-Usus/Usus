@@ -1,4 +1,5 @@
 import logging
+import os
 import sys
 
 import httpx
@@ -17,7 +18,8 @@ def test_signature_rejects_modified_backup(tmp_path, monkeypatch):
         main()
 
     run("keygen", private, public)
-    assert private.stat().st_mode & 0o077 == 0
+    if os.name != "nt":
+        assert private.stat().st_mode & 0o077 == 0
     run("sign", private, dump, sig)
     run("verify", public, dump, sig)
     dump.write_bytes(b"modified dump")
