@@ -29,7 +29,7 @@ void main() {
             'ana@example.org',
             'Calle Luna 12',
           ),
-          'Clave1234',
+          'ClaveSegura12',
         );
         final catalog = DemoCatalogRepository();
         await catalog.publishFor(
@@ -88,7 +88,7 @@ void main() {
           find.byType(TextFormField).first,
           'ana@example.org',
         );
-        await tester.enterText(find.byType(TextFormField).last, 'Clave1234');
+        await tester.enterText(find.byType(TextFormField).last, 'ClaveSegura12');
         await tap(find.byType(ElevatedButton));
         await tap(find.byTooltip('Guardar en favoritos').first);
         await tap(find.byTooltip('Mi perfil'));
@@ -143,7 +143,7 @@ void main() {
         await section('Cupones');
         expect(find.text('Sin cupones disponibles'), findsOneWidget);
         await section('Términos y condiciones');
-        expect(find.text('Uso de la demostración'), findsOneWidget);
+        expect(find.text('Pagos de prueba'), findsOneWidget);
         await section('Acerca de');
         expect(find.text('Acerca de Usus'), findsOneWidget);
         await section('Configuración');

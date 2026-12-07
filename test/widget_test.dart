@@ -35,8 +35,8 @@ void main() {
         'Luna',
         '   ',
         'ana@example.org',
-        'Clave1234',
-        'Clave1234',
+        'ClaveSegura12',
+        'ClaveSegura12',
       ];
       for (var i = 0; i < values.length; i++) {
         await tester.enterText(fields.at(i), values[i]);
@@ -58,11 +58,11 @@ void main() {
       );
       expect(fields, findsNWidgets(2));
       await tester.enterText(fields.first, 'ANA@example.org');
-      await tester.enterText(fields.last, 'Clave1234');
+      await tester.enterText(fields.last, 'ClaveSegura12');
       await tester.enterText(fields.last, 'Incorrecta');
       await tap(submit);
       expect(find.text('Revisa tu correo y contraseña.'), findsOneWidget);
-      await tester.enterText(fields.last, 'Clave1234');
+      await tester.enterText(fields.last, 'ClaveSegura12');
       await tap(submit);
       expect(find.byTooltip('Carrito'), findsOneWidget);
       expect(publish, findsOneWidget);
@@ -100,8 +100,8 @@ void main() {
           'Arriaga',
           'Av. Universidad 940, Centro, Aguascalientes',
           'juan@example.org',
-          'Clave1234',
-          'Clave1234',
+          'ClaveSegura12',
+          'ClaveSegura12',
         ];
         for (var i = 0; i < values.length; i++) {
           await tester.enterText(fields.at(i), values[i]);
@@ -224,8 +224,8 @@ void main() {
           'Arriaga',
           'Av. Universidad 940, Centro, Aguascalientes',
           'juan.pub@example.org',
-          'Clave1234',
-          'Clave1234',
+          'ClaveSegura12',
+          'ClaveSegura12',
         ];
         for (var i = 0; i < authValues.length; i++) {
           await tester.enterText(authFields.at(i), authValues[i]);
@@ -301,8 +301,8 @@ void main() {
           'Arriaga',
           'Av. Universidad 940, Centro, Aguascalientes',
           'juan.flow@example.org',
-          'Clave1234',
-          'Clave1234',
+          'ClaveSegura12',
+          'ClaveSegura12',
         ];
         for (var i = 0; i < authValues.length; i++) {
           await tester.enterText(authFields.at(i), authValues[i]);

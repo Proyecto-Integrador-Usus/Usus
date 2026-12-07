@@ -78,8 +78,8 @@ void main() {
         'Luna',
         'Centro',
         'ana@example.org',
-        'Clave1234',
-        'Clave1234',
+        'ClaveSegura12',
+        'ClaveSegura12',
       ];
       for (var i = 0; i < entries.length; i++) {
         await tester.enterText(fields.at(i), entries[i]);

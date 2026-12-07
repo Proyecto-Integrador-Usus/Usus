@@ -38,8 +38,8 @@ abstract final class FormValidators {
     if (text != text.trim()) {
       return 'La contraseña no debe tener espacios al inicio o final.';
     }
-    if (text.length < 8) {
-      return 'Usa al menos 8 caracteres.';
+    if (text.length < 12) {
+      return 'Usa al menos 12 caracteres.';
     }
     if (!_hasLetterRegex.hasMatch(text) || !_hasDigitRegex.hasMatch(text)) {
       return 'Incluye al menos una letra y un número.';

@@ -288,7 +288,7 @@ class _AccountPageState extends State<AccountPage> {
               decoration: InputDecoration(
                 labelText: 'Contraseña',
                 helperText: _register
-                    ? 'Mínimo 8 caracteres con al menos una letra y un número.'
+                    ? 'Mínimo 12 caracteres con al menos una letra y un número.'
                     : null,
                 suffixIcon: IconButton(
                   tooltip: _visible
@@ -378,7 +378,7 @@ class _AccountPageState extends State<AccountPage> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Demo local. Usa datos de ejemplo. Las cuentas se borran al reiniciar la app.',
+                    'Tus datos, publicaciones y rentas se sincronizan de forma segura con tu cuenta.',
                     style: TextStyle(fontSize: 12, height: 1.45),
                   ),
                 ),

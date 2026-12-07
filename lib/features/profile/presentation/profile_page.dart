@@ -1954,10 +1954,10 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
             ListTile(
-              leading: Icon(Icons.science_outlined),
-              title: Text('Uso de la demostración'),
+              leading: Icon(Icons.credit_score_outlined),
+              title: Text('Pagos de prueba'),
               subtitle: Text(
-                'Durante pruebas académicas utiliza datos y tarjetas de prueba; todos los movimientos y comprobantes se registran para validación operativa.',
+                'Los pagos con tarjeta, SPEI u OXXO registran comprobantes operativos sin ejecutar cargos bancarios reales.',
               ),
             ),
           ],

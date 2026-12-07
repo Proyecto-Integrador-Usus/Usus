@@ -16,7 +16,7 @@ class RegisterRequest(BaseModel):
     telefono: str = Field(min_length=7, max_length=25)
     direccion: str = ""
     zona: ZonaType = "Centro"
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
     rol: Literal["arrendatario", "arrendador"] = "arrendatario"
 
     @field_validator("nombre", "apellido")

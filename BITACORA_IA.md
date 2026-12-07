@@ -1,5 +1,16 @@
 # Bitácora de uso de IA
 
+## 24–27 de noviembre de 2026 · Base multiplataforma, diseño Material y flujos en Flutter
+
+| Campo | Registro |
+| --- | --- |
+| Integrante | Juan Daniel Arriaga Vera y Omar Romero López. |
+| Herramienta | Antigravity (Gemini) y GitHub Copilot / OpenAI Codex. |
+| Propósito | Construir la aplicación base en Flutter/Dart desde una sola base de código con interfaz Material Design responsiva (teléfono, tableta y escritorio), paleta visual de Usus (`#D4AF37`, `#F5F0E6`, `#3B2F2F`, `#B08D57`), navegación multipantalla, validaciones de formularios, catálogo, carrito, checkout y perfil. |
+| Resultado | Se estructuraron `lib/core/` (`theme`, `validation`, `storage`), `lib/features/auth/`, `lib/features/catalog/`, `lib/features/cart/`, `lib/features/rentals/` y `lib/features/profile/`, con widgets `Stateful`, controladores desacoplados, repositorios intercambiables y pruebas de widgets iniciales (`test/widget_test.dart`, `test/profile_test.dart`, `test/product_details_test.dart`). |
+| Verificación local | `flutter analyze --no-pub` sin observaciones y pruebas de widgets aprobadas en resoluciones móvil (`390x844`) y escritorio (`1280x900`). |
+| Commit relacionado | Commits iniciales previos a la integración del backend (`24–27 de noviembre de 2026`). |
+
 ## 28 de noviembre de 2026 · Base del backend
 
 | Campo | Registro |
